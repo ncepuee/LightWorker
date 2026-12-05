@@ -106,7 +106,11 @@ def test_web_health_static_and_mutation_token():
             assert 'id="single-profile"' in html
             assert 'id="single-channel"' in html
             assert 'id="template-id"' in html
+            assert 'id="dlg-pattern-gallery"' in html
+            assert 'id="pattern-gallery"' in html
+            assert 'data-route="patterns"' in html
             assert 'id="submit-template"' in html
+            assert 'id="submit-pattern"' in html
             assert 'id="detail-route"' in html
 
         with urlopen(f"{base}/logo.svg", timeout=2) as response:

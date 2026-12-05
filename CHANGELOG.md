@@ -9,6 +9,7 @@
 - `[agents.<name>]` 配置：可覆盖内置 profile，或注册自定义 CLI（command / prompt_mode / args / output_format / env_prefixes / allow_auto_permissions）。
 - doctor / Web Console：列出全部 harness 可用性；新建任务下拉框动态填充；gateway-less harness 自动禁用网关与 native_subagent。
 - **一键编排模板**：内置 Magentic / Google ADK Graph / Mass / Sequential / Maker–Checker / Iterative Refine / Supervisor / Debate / Blackboard 等拓扑；`lightworker template list|show|run`、`orchestrate --template`、MCP 与 Web Console「编排模板」页均可调用。详见 [ORCHESTRATION_PATTERNS.md](docs/ORCHESTRATION_PATTERNS.md)。
+- **编排 UI**：Web Console 新增「编排」页（拓扑卡片 + 分类筛选 + 详情预览 + 一键派发）；新建任务对话框的编排模板页改为可视化卡片选择。
 
 ### Fixed
 

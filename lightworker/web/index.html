@@ -34,6 +34,10 @@
           <span data-i18n="nav.tasks">任务</span>
           <b class="nav-count" id="nav-task-count" hidden>0</b>
         </a>
+        <a class="nav-link" href="#/patterns" data-route="patterns">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h4v4H5zM15 7h4v4h-4zM10 15h4v4h-4z" fill="currentColor" opacity=".9"/><path d="M9 9h6M12 11v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span data-i18n="nav.patterns">编排</span>
+        </a>
         <a class="nav-link" href="#/cachelab" data-route="cachelab">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M14.5 3.6A9 9 0 0 1 20.4 9.5H14.5z" opacity=".55"/></svg>
           <span>Cache Lab</span>
@@ -187,6 +191,55 @@
           </div>
         </section>
 
+        <section class="view" data-view-panel="patterns" hidden>
+          <div class="patterns-hero card">
+            <div>
+              <span class="eyebrow" data-i18n="patterns.eyebrow">Topology Studio</span>
+              <h2 data-i18n="patterns.title">选择编排方案</h2>
+              <p data-i18n="patterns.lead">点选研究型拓扑，预览结构后一键派发；支持固定 DAG 与引导式 Planner。</p>
+            </div>
+            <div class="pattern-filters" id="pattern-filters" role="tablist" aria-label="Template categories"></div>
+          </div>
+          <div class="patterns-layout">
+            <div class="pattern-gallery" id="pattern-gallery" role="listbox" aria-label="Orchestration templates"></div>
+            <aside class="pattern-inspector card" id="pattern-inspector">
+              <div class="pattern-inspector-empty" id="pattern-inspector-empty">
+                <div class="topo-glyph large" aria-hidden="true"></div>
+                <strong data-i18n="patterns.pick">从左侧选择一种编排</strong>
+                <p data-i18n="patterns.pickSub">每种方案对应一种多智能体拓扑，可直接运行。</p>
+              </div>
+              <div id="pattern-inspector-body" hidden>
+                <div class="pattern-inspector-head">
+                  <div class="topo-glyph large" id="pattern-detail-glyph" aria-hidden="true"></div>
+                  <div>
+                    <span class="chip" id="pattern-detail-mode"></span>
+                    <span class="chip" id="pattern-detail-category"></span>
+                    <h2 id="pattern-detail-name"></h2>
+                    <p id="pattern-detail-desc"></p>
+                  </div>
+                </div>
+                <dl class="pattern-meta">
+                  <div><dt data-i18n="patterns.when">适用场景</dt><dd id="pattern-detail-when"></dd></div>
+                  <div><dt data-i18n="patterns.avoid">避免场景</dt><dd id="pattern-detail-avoid"></dd></div>
+                  <div><dt data-i18n="patterns.sources">来源</dt><dd id="pattern-detail-sources"></dd></div>
+                </dl>
+                <div class="pattern-run">
+                  <label><span data-i18n="dlg.objective">目标</span><textarea id="pattern-objective" rows="4" data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea></label>
+                  <div class="form-grid">
+                    <label><span data-i18n="dlg.workspace">工作区</span><input id="pattern-workspace" required placeholder="C:\path\to\project"></label>
+                    <label><span data-i18n="dlg.mode">执行模式</span><select id="pattern-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>
+                    <label><span data-i18n="dlg.harness">Worker 执行端</span><select id="pattern-harness"><option value="">default</option></select></label>
+                    <label><span data-i18n="dlg.model">模型</span><select id="pattern-model"></select></label>
+                    <label><span data-i18n="dlg.gateway">网关</span><select id="pattern-gateway"></select></label>
+                    <label><span data-i18n="dlg.maxSub">最大子任务</span><input id="pattern-max" type="number" min="1" max="12" value="6"></label>
+                  </div>
+                  <button type="button" class="btn primary wide" id="submit-pattern" data-i18n="dlg.submitTemplate">一键编排</button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
         <section class="view" data-view-panel="cachelab" hidden>
           <div class="card" id="cache-target-card"></div>
           <section class="card">
@@ -248,8 +301,8 @@
         <button type="button" class="icon-btn" id="close-task-dialog" data-i18n-aria="common.close" aria-label="关闭">×</button>
       </div>
       <div class="tabs" role="tablist">
-        <button type="button" class="tab active" data-tab="orchestrate" data-i18n="dlg.tabOrch">自动规划</button>
         <button type="button" class="tab" data-tab="template" data-i18n="dlg.tabTemplate">编排模板</button>
+        <button type="button" class="tab active" data-tab="orchestrate" data-i18n="dlg.tabOrch">自动规划</button>
         <button type="button" class="tab" data-tab="single" data-i18n="dlg.tabSingle">单个 Worker</button>
       </div>
 
@@ -268,9 +321,11 @@
       </div>
 
       <div class="tab-pane" id="pane-template">
-        <label><span data-i18n="dlg.template">编排模板</span><select id="template-id"></select></label>
+        <input type="hidden" id="template-id" value="">
+        <div class="dlg-pattern-filters" id="dlg-pattern-filters" role="tablist"></div>
+        <div class="dlg-pattern-gallery" id="dlg-pattern-gallery" role="listbox"></div>
         <p class="hint" id="template-hint" data-i18n="dlg.templateHint">选择研究型拓扑模板，一键展开为固定 DAG 或引导式 Planner。</p>
-        <label><span data-i18n="dlg.objective">目标</span><textarea id="template-objective" rows="4" required data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea></label>
+        <label><span data-i18n="dlg.objective">目标</span><textarea id="template-objective" rows="3" required data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea></label>
         <div class="form-grid">
           <label><span data-i18n="dlg.workspace">工作区</span><input id="template-workspace" required placeholder="C:\path\to\project"></label>
           <label><span data-i18n="dlg.mode">执行模式</span><select id="template-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>

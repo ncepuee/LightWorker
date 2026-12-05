@@ -5,6 +5,9 @@ const state = {
   view: 'overview', tasks: [], doctor: null, cache: null, templates: null,
   status: '', search: '', boardList: localStorage.getItem('lw-view') || 'board',
   selected: null, drawerTab: 'overview', lastSync: null, paletteIndex: 0, paletteItems: [],
+  selectedTemplateId: localStorage.getItem('lw-template') || 'google_adk_graph',
+  templateCategory: 'all',
+  dlgTemplateCategory: 'all',
 };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -13,12 +16,22 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const I18N = {
   zh: {
     'brand.sub': 'Agent Control Plane',
-    'nav.overview': '概览', 'nav.tasks': '任务', 'nav.system': '系统',
+    'nav.overview': '概览', 'nav.tasks': '任务', 'nav.patterns': '编排', 'nav.system': '系统',
+    'view.patterns': '编排方案', 'viewSub.patterns': '点选拓扑，预览后一键派发多智能体任务',
+    'patterns.eyebrow': 'Topology Studio', 'patterns.title': '选择编排方案',
+    'patterns.lead': '点选研究型拓扑，预览结构后一键派发；支持固定 DAG 与引导式 Planner。',
+    'patterns.pick': '从左侧选择一种编排', 'patterns.pickSub': '每种方案对应一种多智能体拓扑，可直接运行。',
+    'patterns.when': '适用场景', 'patterns.avoid': '避免场景', 'patterns.sources': '来源',
+    'patterns.cat.all': '全部', 'patterns.cat.hierarchical': '分层', 'patterns.cat.parallel': '并行',
+    'patterns.cat.sequential': '顺序', 'patterns.cat.iterative': '迭代', 'patterns.cat.collaborative': '协作',
+    'patterns.mode.fixed_dag': '固定 DAG', 'patterns.mode.guided_plan': '引导规划',
+    'patterns.needTemplate': '请先选择一种编排方案',
     'note.eyebrow': '安全模式', 'note.body': '写任务进入独立 worktree，并在 auto_readonly 下等待审批。',
     'health.schedulerActive': '调度运行中', 'health.schedulerIdle': '调度待命', 'top.waiting': '等待同步…',
     'top.refresh': '刷新', 'top.purge': '清空历史', 'top.new': '新建任务', 'top.palette': '命令面板 (Ctrl+K)',
-    'view.overview': '概览', 'view.tasks': '任务', 'view.cachelab': 'Cache Lab', 'view.system': '系统',
+    'view.overview': '概览', 'view.tasks': '任务', 'view.patterns': '编排方案', 'view.cachelab': 'Cache Lab', 'view.system': '系统',
     'viewSub.overview': '任务、网关与缓存的实时状态', 'viewSub.tasks': '看板与列表双视图，3 秒自动刷新',
+    'viewSub.patterns': '点选拓扑，预览后一键派发多智能体任务',
     'viewSub.cachelab': 'DeepSeek 暖缓存命中率与 Cohort 明细', 'viewSub.system': '网关、模型路由与 Worker Profile 配置',
     'common.close': '关闭', 'common.details': '详情 →', 'common.allTasks': '全部任务 →', 'common.view': '查看',
     'metrics.total': '任务总数', 'metrics.totalSub': '当前状态库', 'metrics.active': '活跃 Worker',
@@ -96,13 +109,22 @@ const I18N = {
   },
   en: {
     'brand.sub': 'Agent Control Plane',
-    'nav.overview': 'Overview', 'nav.tasks': 'Tasks', 'nav.system': 'System',
+    'nav.overview': 'Overview', 'nav.tasks': 'Tasks', 'nav.patterns': 'Patterns', 'nav.system': 'System',
     'note.eyebrow': 'Safe Mode', 'note.body': 'Write tasks run in an isolated worktree and await approval under auto_readonly.',
     'health.schedulerActive': 'scheduler active', 'health.schedulerIdle': 'scheduler idle', 'top.waiting': 'waiting to sync…',
     'top.refresh': 'Refresh', 'top.purge': 'Clear History', 'top.new': 'New Task', 'top.palette': 'Command palette (Ctrl+K)',
-    'view.overview': 'Overview', 'view.tasks': 'Tasks', 'view.cachelab': 'Cache Lab', 'view.system': 'System',
+    'view.overview': 'Overview', 'view.tasks': 'Tasks', 'view.patterns': 'Orchestration', 'view.cachelab': 'Cache Lab', 'view.system': 'System',
     'viewSub.overview': 'Live status of tasks, gateways and cache', 'viewSub.tasks': 'Board and list views, 3s auto refresh',
+    'viewSub.patterns': 'Pick a topology, preview it, then one-click dispatch',
     'viewSub.cachelab': 'DeepSeek warm-cache hit rate and cohort details', 'viewSub.system': 'Gateways, model routes and worker profiles',
+    'patterns.eyebrow': 'Topology Studio', 'patterns.title': 'Choose an orchestration pattern',
+    'patterns.lead': 'Select a researched topology, preview the graph, then dispatch. Fixed DAGs and guided planners included.',
+    'patterns.pick': 'Select a pattern on the left', 'patterns.pickSub': 'Each card is a multi-agent topology you can run immediately.',
+    'patterns.when': 'Best for', 'patterns.avoid': 'Avoid when', 'patterns.sources': 'Sources',
+    'patterns.cat.all': 'All', 'patterns.cat.hierarchical': 'Hierarchical', 'patterns.cat.parallel': 'Parallel',
+    'patterns.cat.sequential': 'Sequential', 'patterns.cat.iterative': 'Iterative', 'patterns.cat.collaborative': 'Collaborative',
+    'patterns.mode.fixed_dag': 'Fixed DAG', 'patterns.mode.guided_plan': 'Guided plan',
+    'patterns.needTemplate': 'Pick an orchestration pattern first',
     'common.close': 'Close', 'common.details': 'Details →', 'common.allTasks': 'All tasks →', 'common.view': 'View',
     'metrics.total': 'Total Tasks', 'metrics.totalSub': 'Current state store', 'metrics.active': 'Active Workers',
     'metrics.approval': 'Pending Approval', 'metrics.approvalSub': 'Manual confirm before write', 'metrics.rate': 'Completion Rate',
@@ -250,9 +272,11 @@ async function api(path, options = {}) {
 const VIEWS = {
   overview: { title: 'view.overview', sub: 'viewSub.overview' },
   tasks: { title: 'view.tasks', sub: 'viewSub.tasks' },
+  patterns: { title: 'view.patterns', sub: 'viewSub.patterns' },
   cachelab: { title: 'view.cachelab', sub: 'viewSub.cachelab' },
   system: { title: 'view.system', sub: 'viewSub.system' },
 };
+const PATTERN_CATEGORIES = ['all', 'hierarchical', 'parallel', 'sequential', 'iterative', 'collaborative'];
 function route() {
   const hash = location.hash.replace(/^#\/?/, '').split('?')[0];
   return VIEWS[hash] ? hash : 'overview';
@@ -272,8 +296,156 @@ function applyRoute() {
 function renderCurrentView() {
   if (state.view === 'overview') renderOverview();
   else if (state.view === 'tasks') renderTasks();
+  else if (state.view === 'patterns') renderPatterns();
   else if (state.view === 'cachelab') renderCacheLab();
   else if (state.view === 'system') renderSystem();
+}
+
+function topologyGlyph(id) {
+  const stroke = 'currentColor';
+  const fill = 'currentColor';
+  const nodes = (points) => points.map(([x, y, r = 5]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" opacity=".9"/>`).join('');
+  const lines = (segs) => segs.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>`).join('');
+  const kind = {
+    magentic_planner: 'tree',
+    mass_guided: 'tree',
+    supervisor_specialists: 'tree',
+    google_adk_graph: 'fan',
+    blackboard_probes: 'fan',
+    debate_council: 'council',
+    sequential_pipeline: 'chain',
+    generate_review: 'pair',
+    iterative_refine: 'loop',
+  }[id] || 'fan';
+  let body = '';
+  if (kind === 'tree') {
+    body = `${lines([[60, 18, 28, 48], [60, 18, 60, 48], [60, 18, 92, 48]])}${nodes([[60, 18, 6], [28, 48], [60, 48], [92, 48]])}`;
+  } else if (kind === 'fan') {
+    body = `${lines([[24, 22, 60, 54], [60, 22, 60, 54], [96, 22, 60, 54]])}${nodes([[24, 22], [60, 22], [96, 22], [60, 54, 6]])}`;
+  } else if (kind === 'council') {
+    body = `${lines([[24, 24, 60, 54], [60, 24, 60, 54], [96, 24, 60, 54]])}${nodes([[24, 24], [60, 24], [96, 24], [60, 54, 6.5]])}<rect x="48" y="46" width="24" height="16" rx="4" fill="${fill}" opacity=".25"/>`;
+  } else if (kind === 'pair') {
+    body = `${lines([[34, 36, 86, 36]])}${nodes([[34, 36, 6], [86, 36, 6]])}`;
+  } else if (kind === 'loop') {
+    body = `<path d="M34 40c0-14 16-22 32-18s24 18 16 30-28 14-40 4" fill="none" stroke="${stroke}" stroke-width="1.8" opacity=".55"/><path d="M78 52l8-2-2 8" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" opacity=".7"/>${nodes([[34, 40], [66, 24], [86, 48]])}`;
+  } else {
+    body = `${lines([[24, 36, 50, 36], [50, 36, 74, 36], [74, 36, 98, 36]])}${nodes([[24, 36], [50, 36], [74, 36], [98, 36]])}`;
+  }
+  return `<svg viewBox="0 0 120 72" aria-hidden="true">${body}</svg>`;
+}
+
+function templateById(id) {
+  return (state.templates || []).find((row) => row.id === id) || null;
+}
+
+function modeLabel(mode) {
+  return t(mode === 'guided_plan' ? 'patterns.mode.guided_plan' : 'patterns.mode.fixed_dag');
+}
+
+function categoryLabel(category) {
+  const key = `patterns.cat.${category}`;
+  return I18N[state.lang][key] ? t(key) : category;
+}
+
+function renderPatternFilters(container, active, onSelect) {
+  if (!container) return;
+  container.innerHTML = PATTERN_CATEGORIES.map((cat) => (
+    `<button type="button" class="${cat === active ? 'active' : ''}" data-pattern-cat="${cat}">${escapeHtml(t(`patterns.cat.${cat}`))}</button>`
+  )).join('');
+  container.querySelectorAll('[data-pattern-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => onSelect(btn.dataset.patternCat));
+  });
+}
+
+function renderPatternCards(container, selectedId, category) {
+  if (!container) return;
+  const rows = (state.templates || []).filter((row) => category === 'all' || row.category === category);
+  container.innerHTML = rows.map((row) => `
+    <button type="button" class="pattern-card ${row.id === selectedId ? 'selected' : ''}" role="option" aria-selected="${row.id === selectedId}" data-template-id="${escapeHtml(row.id)}">
+      <div class="topo-glyph">${topologyGlyph(row.id)}</div>
+      <div class="pattern-card-top">
+        <span class="chip ${row.mode === 'guided_plan' ? 'mode-guided' : 'mode-fixed'}">${escapeHtml(modeLabel(row.mode))}</span>
+        <span class="chip">${escapeHtml(categoryLabel(row.category))}</span>
+      </div>
+      <h3>${escapeHtml(row.name)}</h3>
+      <p>${escapeHtml(row.description)}</p>
+    </button>
+  `).join('') || `<div class="empty"><p>${escapeHtml(t('patterns.pickSub'))}</p></div>`;
+}
+
+function markSelectedPatternCards() {
+  for (const root of [$('#pattern-gallery'), $('#dlg-pattern-gallery')]) {
+    root?.querySelectorAll('[data-template-id]').forEach((btn) => {
+      const selected = btn.dataset.templateId === state.selectedTemplateId;
+      btn.classList.toggle('selected', selected);
+      btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+  }
+}
+
+function syncTemplateSelection(id, { persist = true } = {}) {
+  if (!id) return;
+  state.selectedTemplateId = id;
+  if (persist) localStorage.setItem('lw-template', id);
+  const hidden = $('#template-id');
+  if (hidden) hidden.value = id;
+  const row = templateById(id);
+  const hint = $('#template-hint');
+  if (hint) {
+    hint.textContent = row ? `${row.description} · ${row.when_to_use}` : t('dlg.templateHint');
+  }
+  markSelectedPatternCards();
+  updatePatternInspector();
+}
+
+function updatePatternInspector() {
+  const empty = $('#pattern-inspector-empty');
+  const body = $('#pattern-inspector-body');
+  if (!empty || !body) return;
+  const row = templateById(state.selectedTemplateId);
+  if (!row) {
+    empty.hidden = false;
+    body.hidden = true;
+    return;
+  }
+  empty.hidden = true;
+  body.hidden = false;
+  $('#pattern-detail-glyph').innerHTML = topologyGlyph(row.id);
+  $('#pattern-detail-mode').textContent = modeLabel(row.mode);
+  $('#pattern-detail-mode').className = `chip ${row.mode === 'guided_plan' ? 'mode-guided' : 'mode-fixed'}`;
+  $('#pattern-detail-category').textContent = categoryLabel(row.category);
+  $('#pattern-detail-name').textContent = row.name;
+  $('#pattern-detail-desc').textContent = row.description;
+  $('#pattern-detail-when').textContent = row.when_to_use || '—';
+  $('#pattern-detail-avoid').textContent = row.avoid_when || '—';
+  $('#pattern-detail-sources').textContent = (row.sources || []).join(' · ') || '—';
+  if (row.default_mode) $('#pattern-mode').value = row.default_mode;
+  if (row.max_tasks) $('#pattern-max').value = row.max_tasks;
+}
+
+async function ensureTemplates() {
+  if (state.templates) return state.templates;
+  try {
+    const payload = await api('/api/templates');
+    state.templates = payload.templates || [];
+  } catch (_error) {
+    state.templates = [];
+  }
+  return state.templates;
+}
+
+async function renderPatterns() {
+  await ensureTemplates();
+  renderPatternFilters($('#pattern-filters'), state.templateCategory, (cat) => {
+    state.templateCategory = cat;
+    renderPatterns();
+  });
+  renderPatternCards($('#pattern-gallery'), state.selectedTemplateId, state.templateCategory);
+  updatePatternInspector();
+  const gallery = $('#pattern-gallery');
+  gallery?.querySelectorAll('[data-template-id]').forEach((btn) => {
+    btn.addEventListener('click', () => syncTemplateSelection(btn.dataset.templateId));
+  });
 }
 
 /* ================= metrics (always-on) ================= */
@@ -616,7 +788,7 @@ function populateSelects() {
   const d = state.doctor;
   const models = d?.allowed_models || [];
   const routes = Object.fromEntries((d?.model_routes || []).map((item) => [item.model, item]));
-  for (const id of ['orchestrate-model', 'single-model', 'template-model']) {
+  for (const id of ['orchestrate-model', 'single-model', 'template-model', 'pattern-model']) {
     const select = $(`#${id}`);
     if (!select) continue;
     const previous = select.value;
@@ -635,7 +807,7 @@ function populateSelects() {
     select.value = profiles.some((p) => p.name === previous) ? previous : '';
   }
   const gateways = (d?.gateways || []).filter((g) => g.enabled);
-  for (const id of ['orchestrate-gateway', 'single-gateway', 'template-gateway']) {
+  for (const id of ['orchestrate-gateway', 'single-gateway', 'template-gateway', 'pattern-gateway']) {
     const select = $(`#${id}`);
     if (!select) continue;
     const previous = select.value;
@@ -664,15 +836,16 @@ function populateSelects() {
       ? previous
       : (harnessOptions[0]?.name || 'codex');
   }
-  const templateHarness = $('#template-harness');
-  if (templateHarness) {
-    const previous = templateHarness.value;
-    templateHarness.innerHTML = `<option value="">default</option>` + harnessOptions.map((row) => {
+  for (const id of ['template-harness', 'pattern-harness']) {
+    const select = $(`#${id}`);
+    if (!select) continue;
+    const previous = select.value;
+    select.innerHTML = `<option value="">default</option>` + harnessOptions.map((row) => {
       const mark = row.available ? '' : ' · unavailable';
       const label = row.description ? `${row.name} · ${row.description}${mark}` : `${row.name}${mark}`;
       return `<option value="${escapeHtml(row.name)}">${escapeHtml(label)}</option>`;
     }).join('');
-    templateHarness.value = harnessOptions.some((row) => row.name === previous) || previous === ''
+    select.value = harnessOptions.some((row) => row.name === previous) || previous === ''
       ? previous
       : '';
   }
@@ -681,34 +854,28 @@ function populateSelects() {
 }
 
 async function populateTemplates() {
-  const select = $('#template-id');
-  if (!select) return;
-  try {
-    if (!state.templates) {
-      const payload = await api('/api/templates');
-      state.templates = payload.templates || [];
-    }
-  } catch (_error) {
-    state.templates = [];
+  await ensureTemplates();
+  if (!templateById(state.selectedTemplateId) && state.templates[0]) {
+    state.selectedTemplateId = state.templates[0].id;
   }
-  const previous = select.value;
-  select.innerHTML = (state.templates || []).map((row) => (
-    `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)} · ${escapeHtml(row.mode)} · ${escapeHtml(row.category)}</option>`
-  )).join('');
-  if ((state.templates || []).some((row) => row.id === previous)) select.value = previous;
-  updateTemplateHint();
+  renderDlgTemplatePicker();
+  if (state.view === 'patterns') renderPatterns();
 }
 
-function updateTemplateHint() {
-  const hint = $('#template-hint');
-  const select = $('#template-id');
-  if (!hint || !select) return;
-  const row = (state.templates || []).find((item) => item.id === select.value);
-  if (!row) {
-    hint.textContent = t('dlg.templateHint');
-    return;
-  }
-  hint.textContent = `${row.description} · ${row.when_to_use}`;
+function renderDlgTemplatePicker() {
+  renderPatternFilters($('#dlg-pattern-filters'), state.dlgTemplateCategory, (cat) => {
+    state.dlgTemplateCategory = cat;
+    renderDlgTemplatePicker();
+  });
+  renderPatternCards($('#dlg-pattern-gallery'), state.selectedTemplateId, state.dlgTemplateCategory);
+  wireDlgPatternCards();
+  syncTemplateSelection(state.selectedTemplateId, { persist: false });
+}
+
+function wireDlgPatternCards() {
+  $('#dlg-pattern-gallery')?.querySelectorAll('[data-template-id]').forEach((btn) => {
+    btn.addEventListener('click', () => syncTemplateSelection(btn.dataset.templateId));
+  });
 }
 
 /* ================= drawer ================= */
@@ -757,7 +924,8 @@ function closeDrawer() {
 /* ================= command palette ================= */
 function paletteActions() {
   const actions = [
-    { group: 'palette.actions', icon: '＋', label: t('palette.newTask'), hint: '', run: () => $('#task-dialog').showModal() },
+    { group: 'palette.actions', icon: '＋', label: t('palette.newTask'), hint: '', run: () => openTaskDialog() },
+    { group: 'palette.actions', icon: '⬡', label: t('view.patterns'), hint: '#/patterns', run: () => { location.hash = '#/patterns'; } },
     { group: 'palette.actions', icon: '⟳', label: t('top.refresh'), hint: '', run: () => refresh() },
     { group: 'palette.actions', icon: '⌫', label: t('top.purge'), hint: '', run: () => $('#purge-button').click() },
   ];
@@ -835,9 +1003,21 @@ async function submitOrchestration() {
     await loadTask(result.root_task_id);
   } catch (error) { toast(error.message, true); }
 }
+async function runTemplatePayload(payload, { closeDialog = false } = {}) {
+  if (!payload.template_id) return toast(t('patterns.needTemplate'), true);
+  if (!payload.objective || !payload.workspace) return toast(t('toast.needObjective'), true);
+  try {
+    const result = await api('/api/templates/run', { method: 'POST', body: JSON.stringify(payload) });
+    if (closeDialog) $('#task-dialog').close();
+    const follow = result.root_task_id || result.root_id || (result.tasks && result.tasks[0] && result.tasks[0].task_id);
+    toast(t('toast.templateQueued', { id: follow || payload.template_id }));
+    await refresh(true);
+    if (follow) await loadTask(follow);
+  } catch (error) { toast(error.message, true); }
+}
 async function submitTemplate() {
-  const payload = {
-    template_id: $('#template-id').value,
+  await runTemplatePayload({
+    template_id: $('#template-id').value || state.selectedTemplateId,
     objective: $('#template-objective').value.trim(),
     workspace: $('#template-workspace').value.trim(),
     mode: $('#template-mode').value,
@@ -845,18 +1025,19 @@ async function submitTemplate() {
     model: $('#template-model').value || null,
     gateway: $('#template-gateway').value || null,
     max_tasks: Number($('#template-max').value) || null,
-  };
-  if (!payload.template_id || !payload.objective || !payload.workspace) {
-    return toast(t('toast.needObjective'), true);
-  }
-  try {
-    const result = await api('/api/templates/run', { method: 'POST', body: JSON.stringify(payload) });
-    $('#task-dialog').close();
-    const follow = result.root_task_id || result.root_id || (result.tasks && result.tasks[0] && result.tasks[0].task_id);
-    toast(t('toast.templateQueued', { id: follow || payload.template_id }));
-    await refresh(true);
-    if (follow) await loadTask(follow);
-  } catch (error) { toast(error.message, true); }
+  }, { closeDialog: true });
+}
+async function submitPattern() {
+  await runTemplatePayload({
+    template_id: state.selectedTemplateId,
+    objective: $('#pattern-objective').value.trim(),
+    workspace: $('#pattern-workspace').value.trim(),
+    mode: $('#pattern-mode').value,
+    harness: $('#pattern-harness').value || null,
+    model: $('#pattern-model').value || null,
+    gateway: $('#pattern-gateway').value || null,
+    max_tasks: Number($('#pattern-max').value) || null,
+  });
 }
 async function submitSingle() {
   const success = $('#single-success').value.trim();
@@ -901,7 +1082,7 @@ async function submitSingle() {
 document.addEventListener('click', async (event) => {
   const open = event.target.closest('[data-open-task]');
   if (open) return loadTask(open.dataset.openTask);
-  if (event.target.closest('[data-open-new]')) return $('#task-dialog').showModal();
+  if (event.target.closest('[data-open-new]')) return openTaskDialog();
   const approve = event.target.closest('[data-approve]');
   if (approve) {
     const body = { approval_id: approve.dataset.approvalId || null, scope_digest: approve.dataset.scopeDigest || null };
@@ -949,9 +1130,11 @@ function setLanguage(lang) {
   toast(t(lang === 'zh' ? 'toast.langZh' : 'toast.langEn'));
 }
 $$('.lang-btn').forEach((button) => button.addEventListener('click', () => setLanguage(button.dataset.lang)));
-$$('.tab').forEach((button) => button.addEventListener('click', () => {
-  $$('.tab').forEach((item) => item.classList.toggle('active', item === button));
-  $$('#task-form-shell .tab-pane').forEach((pane) => pane.hidden = pane.id !== `pane-${button.dataset.tab}`);
+$$('#task-form-shell .tab').forEach((button) => button.addEventListener('click', () => {
+  $$('#task-form-shell .tab').forEach((item) => item.classList.toggle('active', item === button));
+  $$('#task-form-shell .tab-pane').forEach((pane) => { pane.hidden = pane.id !== `pane-${button.dataset.tab}`; });
+  syncDialogWidth();
+  if (button.dataset.tab === 'template') populateTemplates();
 }));
 $$('.dtab').forEach((button) => button.addEventListener('click', () => {
   $$('.dtab').forEach((item) => item.classList.toggle('active', item === button));
@@ -984,7 +1167,20 @@ $('#single-channel').addEventListener('change', () => {
   if ($('#single-channel').value === 'native_subagent') $('#single-harness').value = 'codex';
   syncHarnessFields();
 });
-$('#new-task-button').addEventListener('click', () => $('#task-dialog').showModal());
+function syncDialogWidth() {
+  const active = $('#task-form-shell .tab.active')?.dataset.tab;
+  $('#task-dialog')?.classList.toggle('modal-wide', active === 'template');
+}
+function openTaskDialog(tab = null) {
+  if (tab) {
+    $$('#task-form-shell .tab').forEach((item) => item.classList.toggle('active', item.dataset.tab === tab));
+    $$('#task-form-shell .tab-pane').forEach((pane) => { pane.hidden = pane.id !== `pane-${tab}`; });
+  }
+  $('#task-dialog').showModal();
+  syncDialogWidth();
+  if (($('#task-form-shell .tab.active')?.dataset.tab) === 'template') populateTemplates();
+}
+$('#new-task-button').addEventListener('click', () => openTaskDialog());
 $('#refresh-button').addEventListener('click', () => refresh());
 $('#purge-button').addEventListener('click', async () => {
   if (!confirm(t('confirm.purge'))) return;
@@ -997,7 +1193,7 @@ $('#purge-button').addEventListener('click', async () => {
 });
 $('#submit-orchestrate').addEventListener('click', submitOrchestration);
 $('#submit-template').addEventListener('click', submitTemplate);
-$('#template-id')?.addEventListener('change', updateTemplateHint);
+$('#submit-pattern')?.addEventListener('click', submitPattern);
 $('#submit-single').addEventListener('click', submitSingle);
 $('#close-task-dialog').addEventListener('click', () => $('#task-dialog').close());
 $('#close-drawer').addEventListener('click', closeDrawer);
