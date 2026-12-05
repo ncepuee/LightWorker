@@ -249,6 +249,7 @@
       </div>
       <div class="tabs" role="tablist">
         <button type="button" class="tab active" data-tab="orchestrate" data-i18n="dlg.tabOrch">自动规划</button>
+        <button type="button" class="tab" data-tab="template" data-i18n="dlg.tabTemplate">编排模板</button>
         <button type="button" class="tab" data-tab="single" data-i18n="dlg.tabSingle">单个 Worker</button>
       </div>
 
@@ -264,6 +265,21 @@
         </div>
         <label><span data-i18n="dlg.contextPack">共享 Context Pack（可选，最多 32KiB）</span><textarea id="orchestrate-context-pack" rows="4" data-i18n-ph="dlg.contextPackPh" placeholder="仅填写多次任务都需要的稳定、已审阅上下文；不要填密钥或动态日志。"></textarea></label>
         <button type="button" class="btn primary wide" id="submit-orchestrate" data-i18n="dlg.submitOrch">生成任务 DAG</button>
+      </div>
+
+      <div class="tab-pane" id="pane-template">
+        <label><span data-i18n="dlg.template">编排模板</span><select id="template-id"></select></label>
+        <p class="hint" id="template-hint" data-i18n="dlg.templateHint">选择研究型拓扑模板，一键展开为固定 DAG 或引导式 Planner。</p>
+        <label><span data-i18n="dlg.objective">目标</span><textarea id="template-objective" rows="4" required data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea></label>
+        <div class="form-grid">
+          <label><span data-i18n="dlg.workspace">工作区</span><input id="template-workspace" required placeholder="C:\path\to\project"></label>
+          <label><span data-i18n="dlg.mode">执行模式</span><select id="template-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>
+          <label><span data-i18n="dlg.harness">Worker 执行端</span><select id="template-harness"><option value="">default</option></select></label>
+          <label><span data-i18n="dlg.model">模型</span><select id="template-model"></select></label>
+          <label><span data-i18n="dlg.gateway">网关</span><select id="template-gateway"></select></label>
+          <label><span data-i18n="dlg.maxSub">最大子任务</span><input id="template-max" type="number" min="1" max="12" value="6"></label>
+        </div>
+        <button type="button" class="btn primary wide" id="submit-template" data-i18n="dlg.submitTemplate">一键编排</button>
       </div>
 
       <div class="tab-pane" id="pane-single">

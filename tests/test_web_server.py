@@ -25,6 +25,32 @@ class FakeService:
     def orchestrate(self, **body):
         return {"root_task_id": "task-test", "status": "queued", **body}
 
+    def list_orchestration_templates(self):
+        return [
+            {
+                "id": "google_adk_graph",
+                "name": "Google ADK Graph",
+                "category": "parallel",
+                "mode": "fixed_dag",
+                "description": "fan-out then join",
+                "when_to_use": "independent probes",
+            }
+        ]
+
+    def get_orchestration_template(self, template_id):
+        return {"id": template_id, "name": "Template", "mode": "fixed_dag"}
+
+    def run_orchestration_template(self, template_id, objective, workspace, **kwargs):
+        return {
+            "template_id": template_id,
+            "template_mode": "fixed_dag",
+            "root_id": "root-template",
+            "tasks": [{"task_id": "task-template", "name": "probe_1", "status": "queued"}],
+            "objective": objective,
+            "workspace": workspace,
+            **kwargs,
+        }
+
     def retry_fallback(self, task_id):
         return {"task_id": "task-retry", "status": "queued", "retry_of": task_id, "gateway": "cliproxyapi"}
 
@@ -79,6 +105,8 @@ def test_web_health_static_and_mutation_token():
             assert 'id="single-gateway"' in html
             assert 'id="single-profile"' in html
             assert 'id="single-channel"' in html
+            assert 'id="template-id"' in html
+            assert 'id="submit-template"' in html
             assert 'id="detail-route"' in html
 
         with urlopen(f"{base}/logo.svg", timeout=2) as response:
@@ -110,6 +138,24 @@ def test_web_health_static_and_mutation_token():
         )
         assert status == 202
         assert payload["root_task_id"] == "task-test"
+
+        status, payload = request_json(f"{base}/api/templates")
+        assert status == 200
+        assert payload["templates"][0]["id"] == "google_adk_graph"
+
+        status, payload = request_json(
+            f"{base}/api/templates/run",
+            method="POST",
+            token="test-token",
+            body={
+                "template_id": "google_adk_graph",
+                "objective": "probe",
+                "workspace": "G:\\workspace",
+            },
+        )
+        assert status == 202
+        assert payload["template_id"] == "google_adk_graph"
+        assert payload["root_id"] == "root-template"
 
         status, payload = request_json(
             f"{base}/api/tasks/task-old/retry-fallback",

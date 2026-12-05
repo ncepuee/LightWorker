@@ -54,8 +54,38 @@ def build_parser() -> argparse.ArgumentParser:
     orchestrate.add_argument("--profile", help="Configured worker profile")
     orchestrate.add_argument("--gateway", help="Configured gateway name")
     orchestrate.add_argument("--max-tasks", type=int)
+    orchestrate.add_argument(
+        "--template",
+        help="Optional guided-plan orchestration template id (e.g. magentic_planner, mass_guided)",
+    )
     orchestrate.add_argument("--context-pack-file", help="UTF-8 file containing reviewed shared context (max 32KiB)")
     orchestrate.add_argument("--run", action="store_true", help="Run until no queued/active work remains")
+
+    template = sub.add_parser(
+        "template",
+        help="List/show/run researched multi-agent orchestration templates",
+    )
+    template_sub = template.add_subparsers(dest="template_command", required=True)
+    template_sub.add_parser("list", help="List built-in orchestration templates")
+    template_show = template_sub.add_parser("show", help="Show one template")
+    template_show.add_argument("template_id")
+    template_run = template_sub.add_parser(
+        "run",
+        help="One-click run a template (fixed DAG or guided planner)",
+    )
+    template_run.add_argument("template_id")
+    template_run.add_argument("objective")
+    template_run.add_argument("--workspace", required=True)
+    template_run.add_argument(
+        "--mode", choices=["plan_only", "auto_readonly", "auto_execute"]
+    )
+    template_run.add_argument("--harness", help="Default harness for template workers")
+    template_run.add_argument("--model")
+    template_run.add_argument("--profile")
+    template_run.add_argument("--gateway")
+    template_run.add_argument("--max-tasks", type=int)
+    template_run.add_argument("--context-pack-file")
+    template_run.add_argument("--run", action="store_true", help="Run until idle after queueing")
 
     submit = sub.add_parser("submit", help="Queue a single worker task")
     submit.add_argument("objective")
@@ -205,6 +235,33 @@ def main(argv: list[str] | None = None) -> int:
 
     service, scheduler = _service(cfg)
     try:
+        if args.command == "template":
+            if args.template_command == "list":
+                _json(service.list_orchestration_templates())
+                return 0
+            if args.template_command == "show":
+                _json(service.get_orchestration_template(args.template_id))
+                return 0
+            result = service.run_orchestration_template(
+                args.template_id,
+                args.objective,
+                args.workspace,
+                mode=args.mode,
+                harness=args.harness,
+                model=args.model,
+                gateway=args.gateway,
+                profile=args.profile,
+                max_tasks=args.max_tasks,
+                context_pack=_context_pack_file(args.context_pack_file),
+            )
+            _json(result)
+            if args.run:
+                ok = scheduler.run_until_idle()
+                root = result.get("root_id") or result.get("root_task_id")
+                if root:
+                    _json(service.task_tree(root))
+                return 0 if ok else 2
+            return 0
         if args.command == "orchestrate":
             result = service.orchestrate(
                 args.objective,
@@ -215,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
                 gateway=args.gateway,
                 profile=args.profile,
                 context_pack=_context_pack_file(args.context_pack_file),
+                template_id=args.template,
             )
             _json(result)
             if args.run:

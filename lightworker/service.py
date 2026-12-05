@@ -15,6 +15,12 @@ from .approval import stamp_approval, verify_approval
 from .cache import configure_task_cache
 from .config import Config, resolve_executable
 from .models import TaskSpec, public_task
+from .orchestration_templates import (
+    expand_template_tasks,
+    get_template,
+    list_templates,
+    template_plan_metadata,
+)
 from .policy import PolicyError, topological_order, validate_plan, validate_task
 from .scheduler import Scheduler
 from .store import TaskStore
@@ -191,6 +197,85 @@ class LightWorkerService:
             raise PolicyError("Child root_id must match its parent root")
         return parent_root
 
+    def list_orchestration_templates(self) -> list[dict[str, Any]]:
+        return [template.to_public_dict() for template in list_templates()]
+
+    def get_orchestration_template(self, template_id: str) -> dict[str, Any]:
+        try:
+            return get_template(template_id).to_public_dict()
+        except KeyError as exc:
+            raise PolicyError(str(exc)) from exc
+
+    def run_orchestration_template(
+        self,
+        template_id: str,
+        objective: str,
+        workspace: str,
+        *,
+        mode: str | None = None,
+        harness: str | None = None,
+        model: str | None = None,
+        gateway: str | None = None,
+        profile: str | None = None,
+        max_tasks: int | None = None,
+        budget: dict[str, Any] | None = None,
+        context_pack: object = None,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """One-click orchestration: expand a researched topology template."""
+        try:
+            template = get_template(template_id)
+        except KeyError as exc:
+            raise PolicyError(str(exc)) from exc
+        run_mode = mode or template.default_mode
+        if template.mode == "guided_plan":
+            result = self.orchestrate(
+                objective,
+                workspace,
+                mode=run_mode,
+                model=model,
+                max_tasks=max_tasks or template.max_tasks,
+                gateway=gateway,
+                profile=profile,
+                budget=budget,
+                context_pack=context_pack,
+                template_id=template.id,
+            )
+            result["template_id"] = template.id
+            result["template_mode"] = template.mode
+            return result
+        try:
+            tasks = expand_template_tasks(
+                template.id,
+                objective,
+                workspace=workspace,
+                mode=run_mode,
+                harness=harness,
+                options=options,
+            )
+        except ValueError as exc:
+            raise PolicyError(str(exc)) from exc
+        if harness:
+            for item in tasks:
+                item.setdefault("harness", harness)
+        if model:
+            for item in tasks:
+                item.setdefault("model", model)
+        if gateway:
+            for item in tasks:
+                item.setdefault("gateway", gateway)
+        if budget:
+            for item in tasks:
+                item.setdefault("budget", budget)
+        if context_pack is not None:
+            for item in tasks:
+                item.setdefault("context_pack", context_pack)
+        batch = self.delegate_batch(tasks)
+        batch["template_id"] = template.id
+        batch["template_mode"] = template.mode
+        batch["template_name"] = template.name
+        return batch
+
     def orchestrate(
         self,
         objective: str,
@@ -202,8 +287,18 @@ class LightWorkerService:
         profile: str | None = None,
         budget: dict[str, Any] | None = None,
         context_pack: object = None,
+        template_id: str | None = None,
     ) -> dict[str, Any]:
         limit = min(max_tasks or self.cfg.max_tasks_per_plan, self.cfg.max_tasks_per_plan)
+        template_meta: dict[str, Any] = {}
+        if template_id:
+            try:
+                template_meta = template_plan_metadata(template_id)
+                template = get_template(template_id)
+                if template.max_tasks:
+                    limit = min(limit, template.max_tasks)
+            except (KeyError, ValueError) as exc:
+                raise PolicyError(str(exc)) from exc
         routing = {
             "planner": self.cfg.model_defaults["planner"],
             "low_reasoning": self.cfg.model_defaults["fast"],
@@ -258,14 +353,23 @@ class LightWorkerService:
                 "Parallelize only independent read-only work",
             ],
             prohibited_actions=["Do not modify files", "Do not spawn nested workers"],
-            metadata={"max_tasks": limit, "routing_policy": routing, "profile_description": self.cfg.worker_profiles[selected.profile].description if selected.profile else ""},
+            metadata={
+                "max_tasks": limit,
+                "routing_policy": routing,
+                "profile_description": self.cfg.worker_profiles[selected.profile].description if selected.profile else "",
+                **template_meta,
+            },
         )
         self._configure_task_cache(spec, context_pack)
         validate_task(spec, self.cfg)
         task_id = self.store.create_task(spec, root_budget=self._root_budget_limits(budget))
         self._record_route(task_id, spec)
         self._record_acceptance(task_id, spec, "queued")
-        return {"root_task_id": task_id, "status": "queued", "mode": mode, "profile": spec.profile}
+        result = {"root_task_id": task_id, "status": "queued", "mode": mode, "profile": spec.profile}
+        if template_id:
+            result["template_id"] = template_id
+            result["template_mode"] = "guided_plan"
+        return result
 
     def delegate_task(self, data: dict[str, Any]) -> dict[str, Any]:
         kind = str(data.get("kind", "explore"))

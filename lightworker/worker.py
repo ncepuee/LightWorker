@@ -456,6 +456,18 @@ Planning constraints:
 - Execution mode: {spec.mode}
 - In plan_only or auto_readonly mode, execute tasks may be proposed but will wait for approval.
 """
+        brief = normalize_text(str(spec.metadata.get("template_planner_brief") or ""))
+        template_meta = spec.metadata.get("orchestration_template")
+        if isinstance(template_meta, dict) and template_meta.get("id"):
+            planning += f"""
+Orchestration template: {template_meta.get('id')} ({template_meta.get('name')})
+Template category: {template_meta.get('category')}
+"""
+        if brief:
+            planning += f"""
+Template planner brief (follow closely):
+{brief}
+"""
     schema_section = ""
     if output_schema_text:
         schema_section = f"""

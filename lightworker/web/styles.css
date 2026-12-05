@@ -380,6 +380,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .tab.active { color: var(--text); background: var(--raise-2); }
 .tab-pane[hidden] { display: none; }
 .tab-pane label { display: grid; gap: 7px; margin-bottom: 13px; color: var(--text-2); font-size: 11px; font-weight: 700; }
+.tab-pane .hint { margin: -4px 0 14px; color: var(--text-3, #8b93a7); font-size: 12px; line-height: 1.45; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 input, textarea, select { width: 100%; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 9px 11px; outline: none; color: var(--text); background: rgb(7 9 15 / 80%); resize: vertical; font-size: 12.5px; }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(124 92 255 / 15%); }

@@ -31,6 +31,10 @@ TOOLS: list[dict[str, Any]] = [
                 "profile": {"type": "string"},
                 "gateway": {"type": "string"},
                 "max_tasks": {"type": "integer", "minimum": 1, "maximum": 12},
+                "template_id": {
+                    "type": "string",
+                    "description": "Optional guided-plan template (magentic_planner, mass_guided, …)",
+                },
                 "budget": {
                     "type": "object",
                     "properties": {
@@ -294,6 +298,44 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
     },
+    {
+        "name": "list_orchestration_templates",
+        "description": "List built-in multi-agent orchestration templates (ADK/Magentic/Azure-inspired topologies).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "get_orchestration_template",
+        "description": "Show one orchestration template by id.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"template_id": {"type": "string"}},
+            "required": ["template_id"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "run_orchestration_template",
+        "description": "One-click run a researched orchestration template as a fixed DAG or guided planner.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "template_id": {"type": "string"},
+                "objective": {"type": "string"},
+                "workspace": {"type": "string"},
+                "mode": {"type": "string", "enum": ["plan_only", "auto_readonly", "auto_execute"]},
+                "harness": {"type": "string"},
+                "model": {"type": "string"},
+                "profile": {"type": "string"},
+                "gateway": {"type": "string"},
+                "max_tasks": {"type": "integer", "minimum": 1, "maximum": 12},
+            },
+            "required": ["template_id", "objective", "workspace"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+    },
 ]
 
 
@@ -307,6 +349,19 @@ class MCPServer:
             "orchestrate": lambda a: self.service.orchestrate(**a),
             "delegate_task": self.service.delegate_task,
             "delegate_batch": lambda a: self.service.delegate_batch(a["tasks"]),
+            "list_orchestration_templates": lambda _a: self.service.list_orchestration_templates(),
+            "get_orchestration_template": lambda a: self.service.get_orchestration_template(a["template_id"]),
+            "run_orchestration_template": lambda a: self.service.run_orchestration_template(
+                a["template_id"],
+                a["objective"],
+                a["workspace"],
+                mode=a.get("mode"),
+                harness=a.get("harness"),
+                model=a.get("model"),
+                profile=a.get("profile"),
+                gateway=a.get("gateway"),
+                max_tasks=a.get("max_tasks"),
+            ),
             "claim_native_dispatches": lambda a: self.service.claim_native_dispatches(
                 a["host_id"], int(a.get("limit", 3)), int(a.get("lease_seconds", 90))
             ),

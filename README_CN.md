@@ -39,6 +39,7 @@ LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker 
 - **ZCode 零配置自动探测**：自动识别标准安装路径——Windows 的系统标准应用路径、`%ProgramFiles%` 及 `%LOCALAPPDATA%`，macOS 的 `/Applications/ZCode.app` 与 `~/Applications/ZCode.app`（CLI 入口为应用包内 `Contents/Resources/glm/zcode.cjs`）。
 - **安全模式对齐**：写任务严格映射至 `--mode edit`，只读任务映射至 `--mode plan`，严格拒绝破坏性 `yolo` 模式。
 - Lead Codex 自动生成依赖任务图。
+- **一键编排模板**：Magentic / Google ADK Graph / Mass / Sequential / Maker–Checker / Debate / Blackboard 等拓扑，见 [ORCHESTRATION_PATTERNS.md](docs/ORCHESTRATION_PATTERNS.md)；`lightworker template run …` 或管理页「编排模板」。
 - Explorer、Executor、Reviewer 采用明确角色和结构化结果。
 - `auto_readonly` 默认自动运行只读任务，将写任务停在审批状态。
 - Codex、ZCode、DeepSeek V4、Claude、Gemini 等模型通过模型目录选择。

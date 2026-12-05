@@ -2,7 +2,7 @@
 const token = document.querySelector('meta[name="lightworker-token"]').content;
 const state = {
   lang: localStorage.getItem('lw-lang') || 'zh',
-  view: 'overview', tasks: [], doctor: null, cache: null,
+  view: 'overview', tasks: [], doctor: null, cache: null, templates: null,
   status: '', search: '', boardList: localStorage.getItem('lw-view') || 'board',
   selected: null, drawerTab: 'overview', lastSync: null, paletteIndex: 0, paletteItems: [],
 };
@@ -55,11 +55,13 @@ const I18N = {
     'sys.maxSub': '单根并发', 'sys.maxAttempts': '尝试上限', 'sys.maxRetries': '备用重试', 'sys.maxEscalations': '深度升级',
     'sys.cacheAffinity': '缓存亲和', 'sys.cacheWindow': '亲和窗口', 'sys.cacheWarm': '暖样本窗口', 'sys.cacheTarget': '目标命中率', 'sys.cacheMin': '最少暖样本',
     'sys.yes': '已配置', 'sys.no': '未配置', 'sys.active': 'active', 'sys.standby': 'standby', 'sys.none': '—',
-    'dlg.title': '创建协作任务', 'dlg.tabOrch': '自动规划', 'dlg.tabSingle': '单个 Worker', 'dlg.objective': '目标',
+    'dlg.title': '创建协作任务', 'dlg.tabOrch': '自动规划', 'dlg.tabTemplate': '编排模板', 'dlg.tabSingle': '单个 Worker', 'dlg.objective': '目标',
     'dlg.objectivePh': '例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。', 'dlg.workspace': '工作区', 'dlg.mode': '执行模式',
     'dlg.modeAutoReadonly': 'auto_readonly（推荐）', 'dlg.plannerModel': 'Planner 模型', 'dlg.plannerProfile': 'Planner Profile',
     'dlg.gateway': '网关', 'dlg.maxSub': '最大子任务', 'dlg.contextPack': '共享 Context Pack（可选，最多 32KiB）',
     'dlg.contextPackPh': '仅填写多次任务都需要的稳定、已审阅上下文；不要填密钥或动态日志。', 'dlg.submitOrch': '生成任务 DAG',
+    'dlg.template': '编排模板', 'dlg.templateHint': '选择研究型拓扑模板，一键展开为固定 DAG 或引导式 Planner。',
+    'dlg.submitTemplate': '一键编排', 'toast.templateQueued': '模板编排已入队：{id}',
     'dlg.singleObjective': '任务目标', 'dlg.singleObjectivePh': '给 Worker 一个边界清楚、可验证的目标。', 'dlg.kind': '角色',
     'dlg.workerProfile': 'Worker Profile', 'dlg.model': '模型', 'dlg.channel': '执行通道', 'dlg.channelNative': 'Codex 原生子代理桥接',
     'dlg.harness': 'Worker 执行端', 'meta.harness': '执行端',
@@ -136,12 +138,14 @@ const I18N = {
     'sys.maxSub': 'Root concurrency', 'sys.maxAttempts': 'Max attempts', 'sys.maxRetries': 'Fallback retries', 'sys.maxEscalations': 'Escalations',
     'sys.cacheAffinity': 'Cache affinity', 'sys.cacheWindow': 'Affinity window', 'sys.cacheWarm': 'Warm window', 'sys.cacheTarget': 'Target rate', 'sys.cacheMin': 'Min warm samples',
     'sys.yes': 'Configured', 'sys.no': 'Missing', 'sys.active': 'active', 'sys.standby': 'standby', 'sys.none': '—',
-    'dlg.title': 'Create Collaboration Task', 'dlg.tabOrch': 'Auto Plan', 'dlg.tabSingle': 'Single Worker', 'dlg.objective': 'Objective',
+    'dlg.title': 'Create Collaboration Task', 'dlg.tabOrch': 'Auto Plan', 'dlg.tabTemplate': 'Templates', 'dlg.tabSingle': 'Single Worker', 'dlg.objective': 'Objective',
     'dlg.objectivePh': 'e.g. Review the login module reliability, split into parallel read-only investigations and summarize evidence.',
     'dlg.workspace': 'Workspace', 'dlg.mode': 'Mode', 'dlg.modeAutoReadonly': 'auto_readonly (recommended)',
     'dlg.plannerModel': 'Planner Model', 'dlg.plannerProfile': 'Planner Profile', 'dlg.gateway': 'Gateway', 'dlg.maxSub': 'Max Subtasks',
     'dlg.contextPack': 'Shared Context Pack (optional, up to 32KiB)',
     'dlg.contextPackPh': 'Only stable, reviewed context reused across tasks; do not include secrets or dynamic logs.', 'dlg.submitOrch': 'Generate Task DAG',
+    'dlg.template': 'Orchestration template', 'dlg.templateHint': 'Pick a researched topology: fixed DAG or guided planner.',
+    'dlg.submitTemplate': 'Run template', 'toast.templateQueued': 'Template queued: {id}',
     'dlg.singleObjective': 'Task Objective', 'dlg.singleObjectivePh': 'Give the worker a well-bounded, verifiable objective.', 'dlg.kind': 'Role',
     'dlg.workerProfile': 'Worker Profile', 'dlg.model': 'Model', 'dlg.channel': 'Execution Channel', 'dlg.channelNative': 'Codex native subagent bridge',
     'dlg.harness': 'Worker harness', 'meta.harness': 'Harness',
@@ -612,8 +616,9 @@ function populateSelects() {
   const d = state.doctor;
   const models = d?.allowed_models || [];
   const routes = Object.fromEntries((d?.model_routes || []).map((item) => [item.model, item]));
-  for (const id of ['orchestrate-model', 'single-model']) {
+  for (const id of ['orchestrate-model', 'single-model', 'template-model']) {
     const select = $(`#${id}`);
+    if (!select) continue;
     const previous = select.value;
     select.innerHTML = `<option value="">${t('opt.autoRoute')}</option>` + models.map((model) => {
       const r = routes[model];
@@ -630,8 +635,9 @@ function populateSelects() {
     select.value = profiles.some((p) => p.name === previous) ? previous : '';
   }
   const gateways = (d?.gateways || []).filter((g) => g.enabled);
-  for (const id of ['orchestrate-gateway', 'single-gateway']) {
+  for (const id of ['orchestrate-gateway', 'single-gateway', 'template-gateway']) {
     const select = $(`#${id}`);
+    if (!select) continue;
     const previous = select.value;
     select.innerHTML = `<option value="">${t('opt.autoGateway')}</option>` + gateways.map((g) => {
       const protocol = g.response_mode === 'native' ? t('protocol.native') : t('protocol.translated');
@@ -639,26 +645,70 @@ function populateSelects() {
     }).join('');
     select.value = gateways.some((g) => g.name === previous) ? previous : '';
   }
+  const harnessRows = (d?.harnesses || []).filter((row) => row.enabled !== false);
+  const harnessOptions = harnessRows.length
+    ? harnessRows
+    : [
+        { name: 'codex', description: 'Codex', available: codexOk() },
+        { name: 'zcode', description: 'ZCode', available: zcodeOk() },
+      ];
   const harnessSelect = $('#single-harness');
   if (harnessSelect) {
     const previous = harnessSelect.value || d?.worker_harness || 'codex';
-    const rows = (d?.harnesses || []).filter((row) => row.enabled !== false);
-    const options = rows.length
-      ? rows
-      : [
-          { name: 'codex', description: 'Codex', available: codexOk() },
-          { name: 'zcode', description: 'ZCode', available: zcodeOk() },
-        ];
-    harnessSelect.innerHTML = options.map((row) => {
+    harnessSelect.innerHTML = harnessOptions.map((row) => {
       const mark = row.available ? '' : ' · unavailable';
       const label = row.description ? `${row.name} · ${row.description}${mark}` : `${row.name}${mark}`;
       return `<option value="${escapeHtml(row.name)}">${escapeHtml(label)}</option>`;
     }).join('');
-    harnessSelect.value = options.some((row) => row.name === previous)
+    harnessSelect.value = harnessOptions.some((row) => row.name === previous)
       ? previous
-      : (options[0]?.name || 'codex');
+      : (harnessOptions[0]?.name || 'codex');
+  }
+  const templateHarness = $('#template-harness');
+  if (templateHarness) {
+    const previous = templateHarness.value;
+    templateHarness.innerHTML = `<option value="">default</option>` + harnessOptions.map((row) => {
+      const mark = row.available ? '' : ' · unavailable';
+      const label = row.description ? `${row.name} · ${row.description}${mark}` : `${row.name}${mark}`;
+      return `<option value="${escapeHtml(row.name)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    templateHarness.value = harnessOptions.some((row) => row.name === previous) || previous === ''
+      ? previous
+      : '';
   }
   syncHarnessFields();
+  populateTemplates();
+}
+
+async function populateTemplates() {
+  const select = $('#template-id');
+  if (!select) return;
+  try {
+    if (!state.templates) {
+      const payload = await api('/api/templates');
+      state.templates = payload.templates || [];
+    }
+  } catch (_error) {
+    state.templates = [];
+  }
+  const previous = select.value;
+  select.innerHTML = (state.templates || []).map((row) => (
+    `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)} · ${escapeHtml(row.mode)} · ${escapeHtml(row.category)}</option>`
+  )).join('');
+  if ((state.templates || []).some((row) => row.id === previous)) select.value = previous;
+  updateTemplateHint();
+}
+
+function updateTemplateHint() {
+  const hint = $('#template-hint');
+  const select = $('#template-id');
+  if (!hint || !select) return;
+  const row = (state.templates || []).find((item) => item.id === select.value);
+  if (!row) {
+    hint.textContent = t('dlg.templateHint');
+    return;
+  }
+  hint.textContent = `${row.description} · ${row.when_to_use}`;
 }
 
 /* ================= drawer ================= */
@@ -783,6 +833,29 @@ async function submitOrchestration() {
     toast(t('toast.orchQueued', { id: result.root_task_id }));
     await refresh(true);
     await loadTask(result.root_task_id);
+  } catch (error) { toast(error.message, true); }
+}
+async function submitTemplate() {
+  const payload = {
+    template_id: $('#template-id').value,
+    objective: $('#template-objective').value.trim(),
+    workspace: $('#template-workspace').value.trim(),
+    mode: $('#template-mode').value,
+    harness: $('#template-harness').value || null,
+    model: $('#template-model').value || null,
+    gateway: $('#template-gateway').value || null,
+    max_tasks: Number($('#template-max').value) || null,
+  };
+  if (!payload.template_id || !payload.objective || !payload.workspace) {
+    return toast(t('toast.needObjective'), true);
+  }
+  try {
+    const result = await api('/api/templates/run', { method: 'POST', body: JSON.stringify(payload) });
+    $('#task-dialog').close();
+    const follow = result.root_task_id || result.root_id || (result.tasks && result.tasks[0] && result.tasks[0].task_id);
+    toast(t('toast.templateQueued', { id: follow || payload.template_id }));
+    await refresh(true);
+    if (follow) await loadTask(follow);
   } catch (error) { toast(error.message, true); }
 }
 async function submitSingle() {
@@ -923,6 +996,8 @@ $('#purge-button').addEventListener('click', async () => {
   } catch (error) { toast(error.message, true); }
 });
 $('#submit-orchestrate').addEventListener('click', submitOrchestration);
+$('#submit-template').addEventListener('click', submitTemplate);
+$('#template-id')?.addEventListener('change', updateTemplateHint);
 $('#submit-single').addEventListener('click', submitSingle);
 $('#close-task-dialog').addEventListener('click', () => $('#task-dialog').close());
 $('#close-drawer').addEventListener('click', closeDrawer);

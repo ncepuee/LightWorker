@@ -133,6 +133,14 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                     limit = int(query.get("limit", ["200"])[0])
                     self._json(HTTPStatus.OK, service.list_tasks(status, limit))
                     return
+                if path == "/api/templates":
+                    self._json(HTTPStatus.OK, {"templates": service.list_orchestration_templates()})
+                    return
+                if path.startswith("/api/templates/"):
+                    parts = [unquote(part) for part in path.split("/") if part]
+                    if len(parts) == 3:
+                        self._json(HTTPStatus.OK, service.get_orchestration_template(parts[2]))
+                        return
                 if path == "/api/cache-metrics":
                     query = parse_qs(parsed.query)
                     model = query.get("model", ["deepseek/deepseek-v4-flash"])[0] or None
@@ -186,6 +194,24 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                 if path == "/api/orchestrate":
                     body = self._read_json()
                     self._json(HTTPStatus.ACCEPTED, service.orchestrate(**body))
+                    return
+                if path == "/api/templates/run":
+                    body = self._read_json()
+                    self._json(
+                        HTTPStatus.ACCEPTED,
+                        service.run_orchestration_template(
+                            str(body["template_id"]),
+                            str(body["objective"]),
+                            str(body["workspace"]),
+                            mode=body.get("mode"),
+                            harness=body.get("harness"),
+                            model=body.get("model"),
+                            profile=body.get("profile"),
+                            gateway=body.get("gateway"),
+                            max_tasks=body.get("max_tasks"),
+                            options=body.get("options") if isinstance(body.get("options"), dict) else None,
+                        ),
+                    )
                     return
                 if path == "/api/tasks":
                     self._json(HTTPStatus.ACCEPTED, service.delegate_task(self._read_json()))
