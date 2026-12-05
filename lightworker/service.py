@@ -11,6 +11,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
+from .agent_profiles import readonly_unsupported_message
 from .approval import stamp_approval, verify_approval
 from .cache import configure_task_cache
 from .config import Config, resolve_executable
@@ -37,6 +38,14 @@ class LightWorkerService:
         allowed = self.cfg.known_harnesses()
         if harness not in allowed:
             raise PolicyError(f"Unknown harness: {harness}")
+
+    def _validate_readonly_support(self, harness: str, kind: str) -> None:
+        """Refuse read-only kinds on generic CLIs that cannot enforce read-only."""
+        if kind == "execute":
+            return
+        profile = self.cfg.agent_profiles.get(harness)
+        if profile is not None and not profile.supports_readonly():
+            raise PolicyError(readonly_unsupported_message(profile))
 
     def _harness_doctor(self) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = [
@@ -378,6 +387,7 @@ class LightWorkerService:
         mode = str(data.get("mode", "auto_readonly"))
         harness = str(data.get("harness") or self.cfg.worker_harness or "codex")
         self._validate_harness_choice(harness)
+        self._validate_readonly_support(harness, kind)
         profile = str(data["profile"]) if data.get("profile") else None
         requested_effort = str(data["reasoning_effort"]) if data.get("reasoning_effort") else None
         execution_channel = str(data.get("execution_channel", "lightworker_worker"))
@@ -517,6 +527,7 @@ class LightWorkerService:
                 kind = str(payload.get("kind", "explore"))
                 harness = str(payload.get("harness") or self.cfg.worker_harness or "codex")
                 self._validate_harness_choice(harness)
+                self._validate_readonly_support(harness, kind)
                 execution_channel = str(payload.get("execution_channel", "lightworker_worker"))
                 if self.cfg.is_gatewayless_harness(harness) and execution_channel == "native_subagent":
                     raise PolicyError("native_subagent channel requires the codex harness")

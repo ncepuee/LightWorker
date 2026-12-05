@@ -16,6 +16,13 @@
 - Generic CLI 安全收紧：Cursor 只读用 `--mode ask`；OpenCode 只读用 `--agent plan`；Aider 默认禁自动/脏提交，且 `--yes-always` 仅在 `allow_auto_permissions` 开启时附加；布尔配置拒绝字符串 `"false"` 误开。
 - Amp / Copilot / Antigravity / Continue 改为正确的 headless prompt 形态；非 JSON 文本回退不再记为 schema 校验成功；`config.example.toml` 的 `[agents.*]` 示例移到 `[runner]` 全部键之后。
 
+### Security
+
+- 只读任务（explore / review / plan）在原工作区运行，现改为默认拒绝：只有 `readonly_args` 能让 CLI 自身只读的 profile 才接受只读任务（内置：`claude`、`cursor`、`opencode`、`aider`、`pi`、`codex-cli`）。其余 CLI 只能跑隔离 worktree 中的 execute 任务，除非显式设置 `allow_unenforced_readonly = true`（仅靠提示词约束）。派发时（`delegate_task` / `delegate_batch`）与 `GenericCliWorker` 启动前双重校验；doctor 新增 `readonly_supported` / `readonly_enforced` 字段。
+- `pi` 改为 `-p` 单次输出模式；只读任务用 `--tools read,grep,find,ls --no-mcp` 禁用 bash / edit / write 与 MCP 工具（pi 本身没有审批机制）。
+- `cursor` profile 不再回退到编辑器启动命令 `cursor`。
+- `config.example.toml` 明确说明 git worktree 不是沙箱：`allow_auto_permissions` 只应在容器或一次性机器中开启。
+
 ### Changed
 
 - `worker_harness` 与任务 `harness` 校验改为「专用 harness ∪ 已启用 agent profiles」，不再写死 `codex|zcode`。
