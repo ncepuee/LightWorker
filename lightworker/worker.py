@@ -1249,7 +1249,9 @@ class GenericCliWorker:
         args = [*prefix, *self.profile.common_args, *self._mode_args(spec)]
         if self.profile.cwd_flag:
             args.extend([self.profile.cwd_flag, cwd])
-        model = spec.upstream_model or spec.model
+        # Prefer the caller's explicit model (requested_model) over the synthetic
+        # ``{harness}-managed`` audit marker used for gateway-less routing.
+        model = spec.requested_model or spec.upstream_model or spec.model
         if self.profile.model_flag and model and not str(model).endswith("-managed"):
             args.extend([self.profile.model_flag, str(model)])
         stdin_text: str | None = None
@@ -1477,6 +1479,11 @@ def build_worker(cfg: Config, spec: TaskSpec):
     profile = cfg.agent_profiles.get(harness)
     if profile is None or not profile.enabled:
         return CodexWorker(cfg)
+    if not profile.gatewayless:
+        raise ValueError(
+            f"Agent profile {harness!r} requires gateway injection, which "
+            "GenericCliWorker does not support; use harness=codex instead"
+        )
     return GenericCliWorker(cfg, profile)
 
 

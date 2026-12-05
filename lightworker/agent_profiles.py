@@ -152,7 +152,6 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
     "copilot": _profile(
         name="copilot",
         command="copilot",
-        command_fallbacks=("gh",),
         description="GitHub Copilot CLI",
         prompt_mode="positional",
         common_args=("-p",),
@@ -349,6 +348,14 @@ def _apply_override(base: AgentProfile, raw: dict[str, Any]) -> AgentProfile:
         raise ValueError("prompt_flag is required when prompt_mode is flag")
     if not kwargs.get("command"):
         raise ValueError("command is required")
+    # GenericCliWorker does not yet inject OpenAI-compatible gateway credentials
+    # or provider overrides; refuse gateway-backed profiles until that lands.
+    if not kwargs.get("gatewayless", True):
+        raise ValueError(
+            f"Agent profile {base.name!r} sets gatewayless=false, but LightWorker "
+            "only supports gateway-less generic CLIs today; use the codex harness "
+            "for gateway routing"
+        )
     return AgentProfile(**kwargs)
 
 

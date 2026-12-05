@@ -14,6 +14,8 @@
 - `worker_harness` 与任务 `harness` 校验改为「专用 harness ∪ 已启用 agent profiles」，不再写死 `codex|zcode`。
 - gateway-less 路由从仅 ZCode 推广为 `resolve_native_cli_route()`；`plan.schema.json` / MCP 的 harness 字段改为可扩展字符串。
 - 默认仍拒绝危险 bypass；仅当 profile 显式 `allow_auto_permissions = true` 时，才附加各 CLI 的 auto-permission 参数。
+- Generic CLI 显式 `--model` 会转发 `requested_model`（不再被 `{harness}-managed` 审计标记吞掉）。
+- 暂不支持 `gatewayless=false` 的通用 profile（需网关注入时请用 `codex`）；`copilot` 不再错误回退到 `gh`。
 
 ## 0.8.0 - 2026-10-24
 

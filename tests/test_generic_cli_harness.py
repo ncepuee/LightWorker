@@ -168,6 +168,32 @@ def test_merge_rejects_specialized_override():
         merge_agent_profiles({"codex": {"command": "nope"}})
 
 
+def test_merge_rejects_gateway_backed_generic_profile():
+    with pytest.raises(ValueError, match="gatewayless=false"):
+        merge_agent_profiles({"mybot": {"command": "mybot", "gatewayless": False}})
+
+
+def test_copilot_profile_does_not_fall_back_to_gh():
+    assert BUILTIN_PROFILES["copilot"].command_fallbacks == ()
+
+
+def test_generic_worker_forwards_requested_model(tmp_path, monkeypatch):
+    cfg = make_config(tmp_path)
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["claude"])
+    monkeypatch.setattr(worker, "_command_prefix", lambda: ["claude"])
+    args, _stdin = worker._build_args(
+        make_spec(
+            harness="claude",
+            model="claude-managed",
+            requested_model="claude-sonnet-4-5",
+        ),
+        str(tmp_path),
+        "hello",
+    )
+    assert "--model" in args
+    assert args[args.index("--model") + 1] == "claude-sonnet-4-5"
+
+
 def test_doctor_lists_harnesses(tmp_path):
     cfg = make_config(tmp_path)
     store = TaskStore(cfg.db_path)
