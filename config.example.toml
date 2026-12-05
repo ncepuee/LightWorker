@@ -38,9 +38,15 @@ default_gateway = "opencodex"
 # Windows paths must use single quotes (literal string) or escaped backslashes.
 # zcode_cli_path = 'D:\ZCode\resources\glm\zcode.cjs'
 
-# Optional overrides / custom agent CLIs. Built-ins ship ready-to-use; set
-# allow_auto_permissions = true only for disposable worktrees when you accept
-# that CLI's bypass flags (never enabled by default).
+# Allow worker sandbox network access (gh / git push) while keeping workspace-write file limits
+codex_sandbox_network_access = false
+# codex_base_url = "http://127.0.0.1:10100/v1"
+# codex_model_catalog = "C:\\Users\\you\\.codex\\opencodex-catalog.json"
+
+# Optional overrides / custom agent CLIs. Keep these tables after all [runner]
+# keys so uncommenting them does not steal later runner settings. Built-ins
+# ship ready-to-use; set allow_auto_permissions = true only for disposable
+# worktrees when you accept that CLI's bypass flags (never enabled by default).
 # [agents.claude]
 # allow_auto_permissions = false
 # [agents.mybot]
@@ -51,11 +57,6 @@ default_gateway = "opencodex"
 # write_args = ["--edit"]
 # output_format = "text"
 # gatewayless = true
-
-# Allow worker sandbox network access (gh / git push) while keeping workspace-write file limits
-codex_sandbox_network_access = false
-# codex_base_url = "http://127.0.0.1:10100/v1"
-# codex_model_catalog = "C:\\Users\\you\\.codex\\opencodex-catalog.json"
 
 [gateways.opencodex]
 base_url = "http://127.0.0.1:10100/v1"

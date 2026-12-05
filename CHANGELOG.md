@@ -10,6 +10,11 @@
 - doctor / Web Console：列出全部 harness 可用性；新建任务下拉框动态填充；gateway-less harness 自动禁用网关与 native_subagent。
 - **一键编排模板**：内置 Magentic / Google ADK Graph / Mass / Sequential / Maker–Checker / Iterative Refine / Supervisor / Debate / Blackboard 等拓扑；`lightworker template list|show|run`、`orchestrate --template`、MCP 与 Web Console「编排模板」页均可调用。详见 [ORCHESTRATION_PATTERNS.md](docs/ORCHESTRATION_PATTERNS.md)。
 
+### Fixed
+
+- Generic CLI 安全收紧：Cursor 只读用 `--mode ask`；OpenCode 只读用 `--agent plan`；Aider 默认禁自动/脏提交，且 `--yes-always` 仅在 `allow_auto_permissions` 开启时附加；布尔配置拒绝字符串 `"false"` 误开。
+- Amp / Copilot / Antigravity / Continue 改为正确的 headless prompt 形态；非 JSON 文本回退不再记为 schema 校验成功；`config.example.toml` 的 `[agents.*]` 示例移到 `[runner]` 全部键之后。
+
 ### Changed
 
 - `worker_harness` 与任务 `harness` 校验改为「专用 harness ∪ 已启用 agent profiles」，不再写死 `codex|zcode`。

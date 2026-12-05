@@ -1435,6 +1435,7 @@ class GenericCliWorker:
                 session_id=session_id,
             )
         result = parse_json_candidate(raw)
+        parse_failed = result is None
         if result is None:
             if spec.kind != "plan" and raw.strip():
                 result = {
@@ -1460,6 +1461,12 @@ class GenericCliWorker:
             emit("worker.schema_validated", {"schema_status": "valid", "kind": "plan", "harness": self.profile.name})
             return RunResult(status="completed", result=result, exit_code=exit_code, result_path=str(result_path), session_id=session_id)
         result = normalize_worker_result(result)
+        if parse_failed:
+            # Text fallbacks are schema-shaped for scheduler status, but must not
+            # look like validated JSON schema success in the audit trail.
+            result["schema_valid"] = False
+            result["schema_status"] = "invalid"
+            result["raw_json"] = {"text": safe_raw.strip()}
         result["raw_result_path"] = raw_reference
         result["harness"] = self.profile.name
         result["route_verification"] = "unverified"

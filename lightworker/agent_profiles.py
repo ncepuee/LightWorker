@@ -88,7 +88,8 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         prompt_mode="flag",
         prompt_flag="-p",
         common_args=("--output-format", "text"),
-        readonly_args=(),
+        # Print mode can edit workspace files; Ask mode is the read-only path.
+        readonly_args=("--mode", "ask"),
         write_args=(),
         auto_permission_args=("--force",),
         model_flag="--model",
@@ -114,6 +115,9 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         description="OpenCode CLI",
         prompt_mode="positional",
         common_args=("run",),
+        # Plan agent denies file edits; Build remains the write path.
+        readonly_args=("--agent", "plan"),
+        write_args=("--agent", "build"),
         model_flag="--model",
         output_format="text",
         env_prefixes=("OPENCODE_",),
@@ -124,8 +128,10 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         description="Aider coding agent",
         prompt_mode="flag",
         prompt_flag="--message",
+        common_args=("--no-auto-commits", "--no-dirty-commits"),
         readonly_args=("--dry-run",),
-        write_args=("--yes-always",),
+        write_args=(),
+        auto_permission_args=("--yes-always",),
         output_format="text",
         env_prefixes=("AIDER_", "OPENAI_", "ANTHROPIC_"),
     ),
@@ -143,8 +149,8 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         name="amp",
         command="amp",
         description="Amp CLI",
-        prompt_mode="positional",
-        common_args=("-p",),
+        prompt_mode="flag",
+        prompt_flag="--execute",
         auto_permission_args=("--yolo",),
         output_format="text",
         env_prefixes=("AMP_",),
@@ -153,8 +159,9 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         name="copilot",
         command="copilot",
         description="GitHub Copilot CLI",
-        prompt_mode="positional",
-        common_args=("-p",),
+        # Flag mode keeps -p adjacent to the prompt when auto-permission args are inserted.
+        prompt_mode="flag",
+        prompt_flag="-p",
         auto_permission_args=("--yolo",),
         output_format="text",
         env_prefixes=("GH_", "GITHUB_", "COPILOT_"),
@@ -192,8 +199,8 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         command="agy",
         command_fallbacks=("antigravity",),
         description="Google Antigravity CLI",
-        prompt_mode="positional",
-        common_args=("chat",),
+        prompt_mode="flag",
+        prompt_flag="-p",
         output_format="text",
         env_prefixes=("ANTIGRAVITY_", "AGY_"),
     ),
@@ -244,7 +251,8 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         command="cn",
         command_fallbacks=("continue",),
         description="Continue CLI",
-        prompt_mode="positional",
+        prompt_mode="flag",
+        prompt_flag="-p",
         output_format="text",
         env_prefixes=("CONTINUE_",),
     ),
@@ -333,7 +341,9 @@ def _apply_override(base: AgentProfile, raw: dict[str, Any]) -> AgentProfile:
         }:
             kwargs[field_name] = _as_str_tuple(value, field_name)
         elif field_name in {"gatewayless", "allow_auto_permissions", "enabled"}:
-            kwargs[field_name] = bool(value)
+            if not isinstance(value, bool):
+                raise ValueError(f"{field_name} must be a TOML boolean (true/false)")
+            kwargs[field_name] = value
         elif field_name in {"prompt_flag", "cwd_flag", "model_flag"}:
             kwargs[field_name] = None if value in (None, "") else str(value)
         else:

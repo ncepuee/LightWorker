@@ -80,6 +80,53 @@ def test_generic_worker_builds_readonly_and_write_args(tmp_path):
     assert write == ("--permission-mode", "acceptEdits")
 
 
+def test_cursor_readonly_uses_ask_mode(tmp_path, monkeypatch):
+    cfg = make_config(tmp_path)
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["cursor"])
+    assert worker._mode_args(make_spec(sandbox="read-only", kind="explore")) == ("--mode", "ask")
+    monkeypatch.setattr(worker, "_command_prefix", lambda: ["agent"])
+    args, _ = worker._build_args(
+        make_spec(sandbox="read-only", kind="explore", harness="cursor"),
+        str(tmp_path),
+        "inspect",
+    )
+    assert args[args.index("--mode") + 1] == "ask"
+
+
+def test_aider_keeps_yes_always_behind_opt_in(tmp_path):
+    cfg = make_config(tmp_path)
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["aider"])
+    write = worker._mode_args(make_spec(sandbox="workspace-write", kind="execute"))
+    assert "--yes-always" not in write
+    assert "--no-auto-commits" in cfg.agent_profiles["aider"].common_args
+    opted = make_config(
+        tmp_path,
+        """
+[agents.aider]
+allow_auto_permissions = true
+""",
+    )
+    opted_worker = GenericCliWorker(opted, opted.agent_profiles["aider"])
+    opted_write = opted_worker._mode_args(make_spec(sandbox="workspace-write", kind="execute"))
+    assert "--yes-always" in opted_write
+
+
+def test_merge_rejects_string_boolean_for_auto_permissions():
+    with pytest.raises(ValueError, match="TOML boolean"):
+        merge_agent_profiles({"claude": {"allow_auto_permissions": "false"}})
+
+
+def test_amp_and_continue_use_flag_prompt_mode():
+    assert BUILTIN_PROFILES["amp"].prompt_mode == "flag"
+    assert BUILTIN_PROFILES["amp"].prompt_flag == "--execute"
+    assert BUILTIN_PROFILES["continue"].prompt_mode == "flag"
+    assert BUILTIN_PROFILES["continue"].prompt_flag == "-p"
+    assert BUILTIN_PROFILES["antigravity"].prompt_mode == "flag"
+    assert BUILTIN_PROFILES["antigravity"].prompt_flag == "-p"
+    assert BUILTIN_PROFILES["copilot"].prompt_mode == "flag"
+    assert BUILTIN_PROFILES["opencode"].readonly_args == ("--agent", "plan")
+
+
 def test_generic_worker_auto_permissions_opt_in(tmp_path):
     cfg = make_config(
         tmp_path,
@@ -192,6 +239,35 @@ def test_generic_worker_forwards_requested_model(tmp_path, monkeypatch):
     )
     assert "--model" in args
     assert args[args.index("--model") + 1] == "claude-sonnet-4-5"
+
+
+def test_generic_worker_marks_text_fallback_schema_invalid(tmp_path):
+    script = tmp_path / "plain-agent.py"
+    script.write_text("print('not json')\n", encoding="utf-8")
+    cfg = make_config(
+        tmp_path,
+        f"""
+[agents.plain]
+command = "python3"
+prompt_mode = "positional"
+common_args = ["{script.as_posix()}"]
+output_format = "text"
+""",
+    )
+    events: list[tuple[str, dict]] = []
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["plain"])
+    result = worker.run(
+        "task-plain",
+        make_spec(kind="explore", harness="plain"),
+        tmp_path,
+        on_event=lambda event_type, payload: events.append((event_type, payload)),
+        on_pid=lambda pid: None,
+        is_cancelled=lambda: False,
+    )
+    assert result.status == "completed"
+    assert result.result["schema_valid"] is False
+    assert result.result["schema_status"] == "invalid"
+    assert any(event == "worker.schema_invalid" for event, _ in events)
 
 
 def test_doctor_lists_harnesses(tmp_path):
