@@ -13,6 +13,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import urlopen, Request
 
+from .agent_profiles import (
+    AgentProfile,
+    is_gatewayless_harness,
+    known_harnesses,
+    managed_model_marker,
+    merge_agent_profiles,
+)
 from .cache import CACHE_WINDOW_MAX_SECONDS
 
 
@@ -49,6 +56,7 @@ WORKBUDDY_IMAGE_MODELS = tuple(f"workbuddy-image/{model}" for model in WORKBUDDY
 # and plan quota, so LightWorker never resolves or verifies an upstream model
 # for them; this marker keeps route audits honest instead of fabricating one.
 ZCODE_MANAGED_MODEL = "zcode-managed"
+# Generic gateway-less CLIs use ``{harness}-managed`` via managed_model_marker().
 
 DEFAULT_ALLOWED_MODELS = (
     "gpt-5.5",
@@ -293,6 +301,9 @@ class Config:
     worker_harness: str = "codex"
     zcode_command: str = "zcode"
     zcode_cli_path: str | None = field(default_factory=find_default_zcode_cli_path)
+    agent_profiles: dict[str, AgentProfile] = field(
+        default_factory=lambda: merge_agent_profiles()
+    )
     codex_command: str = "codex"
     codex_ignore_user_config: bool = False
     codex_sandbox_network_access: bool = False
@@ -600,20 +611,42 @@ class Config:
         ``upstream_model`` is deliberately ``None`` — the model is chosen by
         ZCode itself and is never fabricated as verified.
         """
+        return self.resolve_native_cli_route("zcode", required_capabilities)
+
+    def resolve_native_cli_route(
+        self,
+        harness: str,
+        required_capabilities: tuple[str, ...] | list[str] = (),
+    ) -> RouteSelection:
+        """Route selection for gateway-less CLI harnesses (ZCode and generics)."""
+        if harness == "codex":
+            raise ValueError("codex harness uses gateway routing, not native CLI routing")
+        if harness != "zcode" and harness not in self.agent_profiles:
+            raise ValueError(f"Unknown native CLI harness: {harness}")
+        if harness != "zcode" and not self.agent_profiles[harness].enabled:
+            raise ValueError(f"Agent harness is disabled: {harness}")
         required = normalize_capabilities(required_capabilities)
+        model = ZCODE_MANAGED_MODEL if harness == "zcode" else managed_model_marker(harness)
+        billing = "zcode-plan" if harness == "zcode" else f"{harness}-plan"
         return RouteSelection(
-            model=ZCODE_MANAGED_MODEL,
-            gateway="zcode",
+            model=model,
+            gateway=harness,
             upstream_model=None,
             response_mode="native",
             fallback_gateway=None,
-            cache_cohort=f"zcode:native:{','.join(required)}",
-            provider="zcode",
-            billing_class="zcode-plan",
+            cache_cohort=f"{harness}:native:{','.join(required)}",
+            provider=harness,
+            billing_class=billing,
             capabilities=required,
             catalog_revision=None,
             required_capabilities=required,
         )
+
+    def known_harnesses(self) -> frozenset[str]:
+        return known_harnesses(self.agent_profiles)
+
+    def is_gatewayless_harness(self, harness: str) -> bool:
+        return is_gatewayless_harness(harness, self.agent_profiles)
 
     def ensure_dirs(self) -> None:
         self.home.mkdir(parents=True, exist_ok=True)
@@ -659,8 +692,16 @@ def load_config(home: str | Path | None = None, config_path: str | Path | None =
         ):
             if key in runner:
                 setattr(cfg, key, runner[key])
-        if "worker_harness" in runner and runner["worker_harness"] not in {"codex", "zcode"}:
-            raise ValueError("worker_harness must be 'codex' or 'zcode'")
+        if "agents" in data:
+            cfg.agent_profiles = merge_agent_profiles(data.get("agents"))
+        else:
+            cfg.agent_profiles = merge_agent_profiles()
+        if "worker_harness" in runner:
+            allowed = cfg.known_harnesses()
+            if runner["worker_harness"] not in allowed:
+                raise ValueError(
+                    "worker_harness must be one of: " + ", ".join(sorted(allowed))
+                )
         if "worker_env_allowlist" in runner:
             values = runner["worker_env_allowlist"]
             if not isinstance(values, list):

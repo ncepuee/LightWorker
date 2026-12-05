@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.9.0 - 2026-12-05
+
+### Added
+
+- **通用 Agent CLI Harness**：在保留 Codex / ZCode 深度集成的同时，通过声明式 `AgentProfile` 支持主流 headless agent CLI（`claude`、`cursor`、`gemini`、`opencode`、`aider`、`goose`、`amp`、`copilot`、`kimi`、`qwen`、`droid`、`antigravity`、`crush`、`pi`、`grok`、`continue`、`rovo` 等）。
+- `GenericCliWorker`：按 profile 组装 argv、映射只读/写权限参数、解析 text / JSON document / NDJSON 输出，并回写 `{harness}-managed` 路由审计字段。
+- `[agents.<name>]` 配置：可覆盖内置 profile，或注册自定义 CLI（command / prompt_mode / args / output_format / env_prefixes / allow_auto_permissions）。
+- doctor / Web Console：列出全部 harness 可用性；新建任务下拉框动态填充；gateway-less harness 自动禁用网关与 native_subagent。
+- **一键编排模板**：内置 Magentic / Google ADK Graph / Mass / Sequential / Maker–Checker / Iterative Refine / Supervisor / Debate / Blackboard 等拓扑；`lightworker template list|show|run`、`orchestrate --template`、MCP 与 Web Console「编排模板」页均可调用。详见 [ORCHESTRATION_PATTERNS.md](docs/ORCHESTRATION_PATTERNS.md)。
+- **编排 UI**：Web Console 新增「编排」页（拓扑卡片 + 分类筛选 + 详情预览 + 一键派发）；新建任务对话框的编排模板页改为可视化卡片选择。
+
+### Fixed
+
+- Generic CLI 安全收紧：Cursor 只读用 `--mode ask`；OpenCode 只读用 `--agent plan`；Aider 默认禁自动/脏提交，且 `--yes-always` 仅在 `allow_auto_permissions` 开启时附加；布尔配置拒绝字符串 `"false"` 误开。
+- Amp / Copilot / Antigravity / Continue 改为正确的 headless prompt 形态；非 JSON 文本回退不再记为 schema 校验成功；`config.example.toml` 的 `[agents.*]` 示例移到 `[runner]` 全部键之后。
+
+### Changed
+
+- `worker_harness` 与任务 `harness` 校验改为「专用 harness ∪ 已启用 agent profiles」，不再写死 `codex|zcode`。
+- gateway-less 路由从仅 ZCode 推广为 `resolve_native_cli_route()`；`plan.schema.json` / MCP 的 harness 字段改为可扩展字符串。
+- 默认仍拒绝危险 bypass；仅当 profile 显式 `allow_auto_permissions = true` 时，才附加各 CLI 的 auto-permission 参数。
+- Generic CLI 显式 `--model` 会转发 `requested_model`（不再被 `{harness}-managed` 审计标记吞掉）。
+- 暂不支持 `gatewayless=false` 的通用 profile（需网关注入时请用 `codex`）；`copilot` 不再错误回退到 `gh`。
+
 ## 0.8.0 - 2026-10-24
 
 ### Added

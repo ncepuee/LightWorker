@@ -27,7 +27,9 @@ codex_ignore_user_config = false
 default_gateway = "opencodex"
 # For an isolated CLIProxyAPI/OpenCodex worker, set true and configure both fields below.
 # codex_ignore_user_config = true
-# Default worker harness: codex or zcode
+# Default worker harness: codex, zcode, or any built-in/custom agent profile
+# (claude, cursor, gemini, opencode, aider, goose, amp, copilot, kimi, qwen,
+# droid, antigravity, crush, pi, grok, continue, rovo, …).
 # worker_harness = "codex"
 # zcode_command = "zcode"
 # Usually unnecessary: standard install paths are auto-detected on Windows
@@ -40,6 +42,21 @@ default_gateway = "opencodex"
 codex_sandbox_network_access = false
 # codex_base_url = "http://127.0.0.1:10100/v1"
 # codex_model_catalog = "C:\\Users\\you\\.codex\\opencodex-catalog.json"
+
+# Optional overrides / custom agent CLIs. Keep these tables after all [runner]
+# keys so uncommenting them does not steal later runner settings. Built-ins
+# ship ready-to-use; set allow_auto_permissions = true only for disposable
+# worktrees when you accept that CLI's bypass flags (never enabled by default).
+# [agents.claude]
+# allow_auto_permissions = false
+# [agents.mybot]
+# command = "mybot"
+# prompt_mode = "flag"
+# prompt_flag = "--ask"
+# readonly_args = ["--plan"]
+# write_args = ["--edit"]
+# output_format = "text"
+# gatewayless = true
 
 [gateways.opencodex]
 base_url = "http://127.0.0.1:10100/v1"

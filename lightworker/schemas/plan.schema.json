@@ -20,7 +20,9 @@
           },
           "harness": {
             "type": "string",
-            "enum": ["codex", "zcode"]
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "description": "codex, zcode, or a configured agent CLI profile"
           },
           "objective": { "type": "string" },
           "dependencies": {

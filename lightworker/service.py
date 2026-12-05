@@ -14,11 +14,17 @@ from urllib.request import ProxyHandler, Request, build_opener
 from .approval import stamp_approval, verify_approval
 from .cache import configure_task_cache
 from .config import Config, resolve_executable
-from .models import KNOWN_HARNESSES, TaskSpec, public_task
+from .models import TaskSpec, public_task
+from .orchestration_templates import (
+    expand_template_tasks,
+    get_template,
+    list_templates,
+    template_plan_metadata,
+)
 from .policy import PolicyError, topological_order, validate_plan, validate_task
 from .scheduler import Scheduler
 from .store import TaskStore
-from .worker import ZCodeWorker
+from .worker import CodexWorker, GenericCliWorker, ZCodeWorker
 
 
 class LightWorkerService:
@@ -26,6 +32,40 @@ class LightWorkerService:
         self.cfg = cfg
         self.store = store
         self.scheduler = scheduler
+
+    def _validate_harness_choice(self, harness: str) -> None:
+        allowed = self.cfg.known_harnesses()
+        if harness not in allowed:
+            raise PolicyError(f"Unknown harness: {harness}")
+
+    def _harness_doctor(self) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = [
+            {
+                "name": "codex",
+                "command": self.cfg.codex_command,
+                "description": "OpenAI Codex CLI with LightWorker gateway injection",
+                "gatewayless": False,
+                "specialized": True,
+                "enabled": True,
+                "available": CodexWorker(self.cfg).available(),
+            },
+            {
+                "name": "zcode",
+                "command": self.cfg.zcode_command,
+                "description": "ZCode / GLM native CLI",
+                "gatewayless": True,
+                "specialized": True,
+                "enabled": True,
+                "available": ZCodeWorker(self.cfg).available(),
+            },
+        ]
+        for name in sorted(self.cfg.agent_profiles):
+            profile = self.cfg.agent_profiles[name]
+            worker = GenericCliWorker(self.cfg, profile)
+            rows.append({
+                **profile.to_public_dict(available=worker.available() if profile.enabled else False),
+            })
+        return rows
 
     @staticmethod
     def _zcode_provider_status() -> dict[str, Any] | None:
@@ -157,6 +197,85 @@ class LightWorkerService:
             raise PolicyError("Child root_id must match its parent root")
         return parent_root
 
+    def list_orchestration_templates(self) -> list[dict[str, Any]]:
+        return [template.to_public_dict() for template in list_templates()]
+
+    def get_orchestration_template(self, template_id: str) -> dict[str, Any]:
+        try:
+            return get_template(template_id).to_public_dict()
+        except KeyError as exc:
+            raise PolicyError(str(exc)) from exc
+
+    def run_orchestration_template(
+        self,
+        template_id: str,
+        objective: str,
+        workspace: str,
+        *,
+        mode: str | None = None,
+        harness: str | None = None,
+        model: str | None = None,
+        gateway: str | None = None,
+        profile: str | None = None,
+        max_tasks: int | None = None,
+        budget: dict[str, Any] | None = None,
+        context_pack: object = None,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """One-click orchestration: expand a researched topology template."""
+        try:
+            template = get_template(template_id)
+        except KeyError as exc:
+            raise PolicyError(str(exc)) from exc
+        run_mode = mode or template.default_mode
+        if template.mode == "guided_plan":
+            result = self.orchestrate(
+                objective,
+                workspace,
+                mode=run_mode,
+                model=model,
+                max_tasks=max_tasks or template.max_tasks,
+                gateway=gateway,
+                profile=profile,
+                budget=budget,
+                context_pack=context_pack,
+                template_id=template.id,
+            )
+            result["template_id"] = template.id
+            result["template_mode"] = template.mode
+            return result
+        try:
+            tasks = expand_template_tasks(
+                template.id,
+                objective,
+                workspace=workspace,
+                mode=run_mode,
+                harness=harness,
+                options=options,
+            )
+        except ValueError as exc:
+            raise PolicyError(str(exc)) from exc
+        if harness:
+            for item in tasks:
+                item.setdefault("harness", harness)
+        if model:
+            for item in tasks:
+                item.setdefault("model", model)
+        if gateway:
+            for item in tasks:
+                item.setdefault("gateway", gateway)
+        if budget:
+            for item in tasks:
+                item.setdefault("budget", budget)
+        if context_pack is not None:
+            for item in tasks:
+                item.setdefault("context_pack", context_pack)
+        batch = self.delegate_batch(tasks)
+        batch["template_id"] = template.id
+        batch["template_mode"] = template.mode
+        batch["template_name"] = template.name
+        return batch
+
     def orchestrate(
         self,
         objective: str,
@@ -168,8 +287,18 @@ class LightWorkerService:
         profile: str | None = None,
         budget: dict[str, Any] | None = None,
         context_pack: object = None,
+        template_id: str | None = None,
     ) -> dict[str, Any]:
         limit = min(max_tasks or self.cfg.max_tasks_per_plan, self.cfg.max_tasks_per_plan)
+        template_meta: dict[str, Any] = {}
+        if template_id:
+            try:
+                template_meta = template_plan_metadata(template_id)
+                template = get_template(template_id)
+                if template.max_tasks:
+                    limit = min(limit, template.max_tasks)
+            except (KeyError, ValueError) as exc:
+                raise PolicyError(str(exc)) from exc
         routing = {
             "planner": self.cfg.model_defaults["planner"],
             "low_reasoning": self.cfg.model_defaults["fast"],
@@ -224,14 +353,23 @@ class LightWorkerService:
                 "Parallelize only independent read-only work",
             ],
             prohibited_actions=["Do not modify files", "Do not spawn nested workers"],
-            metadata={"max_tasks": limit, "routing_policy": routing, "profile_description": self.cfg.worker_profiles[selected.profile].description if selected.profile else ""},
+            metadata={
+                "max_tasks": limit,
+                "routing_policy": routing,
+                "profile_description": self.cfg.worker_profiles[selected.profile].description if selected.profile else "",
+                **template_meta,
+            },
         )
         self._configure_task_cache(spec, context_pack)
         validate_task(spec, self.cfg)
         task_id = self.store.create_task(spec, root_budget=self._root_budget_limits(budget))
         self._record_route(task_id, spec)
         self._record_acceptance(task_id, spec, "queued")
-        return {"root_task_id": task_id, "status": "queued", "mode": mode, "profile": spec.profile}
+        result = {"root_task_id": task_id, "status": "queued", "mode": mode, "profile": spec.profile}
+        if template_id:
+            result["template_id"] = template_id
+            result["template_mode"] = "guided_plan"
+        return result
 
     def delegate_task(self, data: dict[str, Any]) -> dict[str, Any]:
         kind = str(data.get("kind", "explore"))
@@ -239,16 +377,17 @@ class LightWorkerService:
             raise PolicyError("Plan tasks must be created through orchestrate")
         mode = str(data.get("mode", "auto_readonly"))
         harness = str(data.get("harness") or self.cfg.worker_harness or "codex")
-        if harness not in KNOWN_HARNESSES:
-            raise PolicyError(f"Unknown harness: {harness}")
+        self._validate_harness_choice(harness)
         profile = str(data["profile"]) if data.get("profile") else None
         requested_effort = str(data["reasoning_effort"]) if data.get("reasoning_effort") else None
         execution_channel = str(data.get("execution_channel", "lightworker_worker"))
-        if harness == "zcode" and execution_channel == "native_subagent":
+        if self.cfg.is_gatewayless_harness(harness) and execution_channel == "native_subagent":
             raise PolicyError("native_subagent channel requires the codex harness")
         requested_gateway = str(data["gateway"]) if data.get("gateway") else None
-        if harness == "zcode" and requested_gateway:
-            raise PolicyError("ZCode tasks manage their own provider; gateway routing does not apply")
+        if self.cfg.is_gatewayless_harness(harness) and requested_gateway:
+            raise PolicyError(
+                f"{harness} tasks manage their own provider; gateway routing does not apply"
+            )
         raw_capabilities = data.get("required_capabilities", [])
         if not isinstance(raw_capabilities, list):
             raise PolicyError("required_capabilities must be an array")
@@ -264,10 +403,12 @@ class LightWorkerService:
         )
         reasoning_effort = selected.reasoning_effort
         try:
-            if harness == "zcode":
-                # ZCode signs in with its own provider and plan; never touch
-                # gateway resolution or catalogs for it (they may be offline).
-                route = self.cfg.resolve_zcode_route(required_capabilities=required_capabilities)
+            if self.cfg.is_gatewayless_harness(harness):
+                # Native CLIs sign in with their own provider/plan; never touch
+                # gateway resolution or catalogs for them (they may be offline).
+                route = self.cfg.resolve_native_cli_route(
+                    harness, required_capabilities=required_capabilities
+                )
             else:
                 route = self.cfg.resolve_route(
                     reasoning_effort,
@@ -302,7 +443,7 @@ class LightWorkerService:
             requested_model=str(data["model"]) if data.get("model") else None,
             requested_gateway=requested_gateway,
             requested_reasoning_effort=requested_effort,
-            gateway=route.gateway if harness != "zcode" else None,
+            gateway=None if self.cfg.is_gatewayless_harness(harness) else route.gateway,
             upstream_model=route.upstream_model,
             response_mode=route.response_mode,
             fallback_gateway=route.fallback_gateway,
@@ -375,13 +516,14 @@ class LightWorkerService:
                 requested_gateway = str(payload["gateway"]) if payload.get("gateway") else None
                 kind = str(payload.get("kind", "explore"))
                 harness = str(payload.get("harness") or self.cfg.worker_harness or "codex")
-                if harness not in KNOWN_HARNESSES:
-                    raise PolicyError(f"Unknown harness: {harness}")
+                self._validate_harness_choice(harness)
                 execution_channel = str(payload.get("execution_channel", "lightworker_worker"))
-                if harness == "zcode" and execution_channel == "native_subagent":
+                if self.cfg.is_gatewayless_harness(harness) and execution_channel == "native_subagent":
                     raise PolicyError("native_subagent channel requires the codex harness")
-                if harness == "zcode" and requested_gateway:
-                    raise PolicyError("ZCode tasks manage their own provider; gateway routing does not apply")
+                if self.cfg.is_gatewayless_harness(harness) and requested_gateway:
+                    raise PolicyError(
+                        f"{harness} tasks manage their own provider; gateway routing does not apply"
+                    )
                 selected = self.cfg.resolve_profile(
                     profile,
                     kind=kind,
@@ -396,10 +538,10 @@ class LightWorkerService:
                 required_capabilities = [str(value) for value in raw_capabilities]
                 if execution_channel == "native_subagent" and "native_subagents" not in required_capabilities:
                     required_capabilities.append("native_subagents")
-                if harness == "zcode":
-                    # ZCode signs in with its own provider and plan; never
-                    # touch gateway resolution or catalogs for it.
-                    route = self.cfg.resolve_zcode_route(required_capabilities=required_capabilities)
+                if self.cfg.is_gatewayless_harness(harness):
+                    route = self.cfg.resolve_native_cli_route(
+                        harness, required_capabilities=required_capabilities
+                    )
                 else:
                     route = self.cfg.resolve_route(
                         reasoning_effort,
@@ -414,7 +556,7 @@ class LightWorkerService:
                     model=route.model, profile=selected.profile,
                     requested_model=str(payload["model"]) if payload.get("model") else None,
                     requested_gateway=requested_gateway, requested_reasoning_effort=requested_effort,
-                    gateway=route.gateway if harness != "zcode" else None,
+                    gateway=None if self.cfg.is_gatewayless_harness(harness) else route.gateway,
                     upstream_model=route.upstream_model,
                     response_mode=route.response_mode, fallback_gateway=route.fallback_gateway,
                     provider=route.provider, billing_class=route.billing_class,
@@ -887,6 +1029,7 @@ class LightWorkerService:
             "codex_path": codex_path,
             "codex_version": version,
             "worker_harness": self.cfg.worker_harness,
+            "harnesses": self._harness_doctor(),
             "zcode_path": resolve_executable(self.cfg.zcode_command) if not self.cfg.zcode_cli_path else str(Path(self.cfg.zcode_cli_path).expanduser()),
             "zcode_available": ZCodeWorker(self.cfg).available(),
             "zcode_provider": self._zcode_provider_status(),

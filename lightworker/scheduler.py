@@ -12,7 +12,7 @@ from .approval import stamp_approval
 from .cache import configure_task_cache
 from .config import Config
 from .instance_lock import InstanceLock
-from .models import KNOWN_HARNESSES, RunResult, TaskSpec
+from .models import RunResult, TaskSpec
 from .policy import PolicyError, topological_order, validate_plan, validate_task
 from .store import TaskStore
 from .worker import CodexWorker, build_worker, extract_session_id, pid_alive
@@ -244,9 +244,9 @@ class Scheduler:
                 self.store.stage_native_dispatch(task_id)
                 return
             # Legacy tasks (pre-gateway era) get their route migrated once; a
-            # gateway-less spec is otherwise reserved for the ZCode harness,
-            # whose provider and plan are managed entirely by the ZCode CLI.
-            if not spec.gateway and spec.harness != "zcode":
+            # gateway-less spec is reserved for native CLI harnesses (ZCode and
+            # generic agent profiles) that manage their own provider/plan.
+            if not spec.gateway and not self.cfg.is_gatewayless_harness(spec.harness):
                 route = self.cfg.resolve_route(
                     spec.reasoning_effort,
                     spec.model,
@@ -375,10 +375,10 @@ class Scheduler:
             requested_effort = str(item["reasoning_effort"]) if item.get("reasoning_effort") else None
             profile = str(item["profile"]) if item.get("profile") else None
             harness = str(item.get("harness") or self.cfg.worker_harness or "codex")
-            if harness not in KNOWN_HARNESSES:
+            if harness not in self.cfg.known_harnesses():
                 raise PolicyError(f"Invalid planned task {name!r}: unknown harness {harness!r}")
             execution_channel = str(item.get("execution_channel", "lightworker_worker"))
-            if harness == "zcode" and execution_channel == "native_subagent":
+            if self.cfg.is_gatewayless_harness(harness) and execution_channel == "native_subagent":
                 raise PolicyError(f"Invalid planned task {name!r}: native_subagent channel requires the codex harness")
             try:
                 selected = self.cfg.resolve_profile(
@@ -397,10 +397,10 @@ class Scheduler:
             if execution_channel == "native_subagent" and "native_subagents" not in required_capabilities:
                 required_capabilities.append("native_subagents")
             try:
-                if harness == "zcode":
-                    # ZCode signs in with its own provider and plan; gateway
-                    # resolution and catalogs never apply to its children.
-                    route = self.cfg.resolve_zcode_route(required_capabilities=required_capabilities)
+                if self.cfg.is_gatewayless_harness(harness):
+                    route = self.cfg.resolve_native_cli_route(
+                        harness, required_capabilities=required_capabilities
+                    )
                 else:
                     route = self.cfg.resolve_route(
                         reasoning_effort,
@@ -427,7 +427,7 @@ class Scheduler:
                 requested_model=str(item["model"]) if item.get("model") else None,
                 requested_gateway=None,
                 requested_reasoning_effort=requested_effort,
-                gateway=route.gateway if harness != "zcode" else None,
+                gateway=None if self.cfg.is_gatewayless_harness(harness) else route.gateway,
                 upstream_model=route.upstream_model,
                 response_mode=route.response_mode,
                 fallback_gateway=route.fallback_gateway,

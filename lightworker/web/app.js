@@ -2,9 +2,12 @@
 const token = document.querySelector('meta[name="lightworker-token"]').content;
 const state = {
   lang: localStorage.getItem('lw-lang') || 'zh',
-  view: 'overview', tasks: [], doctor: null, cache: null,
+  view: 'overview', tasks: [], doctor: null, cache: null, templates: null,
   status: '', search: '', boardList: localStorage.getItem('lw-view') || 'board',
   selected: null, drawerTab: 'overview', lastSync: null, paletteIndex: 0, paletteItems: [],
+  selectedTemplateId: localStorage.getItem('lw-template') || 'google_adk_graph',
+  templateCategory: 'all',
+  dlgTemplateCategory: 'all',
 };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -13,12 +16,22 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const I18N = {
   zh: {
     'brand.sub': 'Agent Control Plane',
-    'nav.overview': '概览', 'nav.tasks': '任务', 'nav.system': '系统',
+    'nav.overview': '概览', 'nav.tasks': '任务', 'nav.patterns': '编排', 'nav.system': '系统',
+    'view.patterns': '编排方案', 'viewSub.patterns': '点选拓扑，预览后一键派发多智能体任务',
+    'patterns.eyebrow': 'Topology Studio', 'patterns.title': '选择编排方案',
+    'patterns.lead': '点选研究型拓扑，预览结构后一键派发；支持固定 DAG 与引导式 Planner。',
+    'patterns.pick': '从左侧选择一种编排', 'patterns.pickSub': '每种方案对应一种多智能体拓扑，可直接运行。',
+    'patterns.when': '适用场景', 'patterns.avoid': '避免场景', 'patterns.sources': '来源',
+    'patterns.cat.all': '全部', 'patterns.cat.hierarchical': '分层', 'patterns.cat.parallel': '并行',
+    'patterns.cat.sequential': '顺序', 'patterns.cat.iterative': '迭代', 'patterns.cat.collaborative': '协作',
+    'patterns.mode.fixed_dag': '固定 DAG', 'patterns.mode.guided_plan': '引导规划',
+    'patterns.needTemplate': '请先选择一种编排方案',
     'note.eyebrow': '安全模式', 'note.body': '写任务进入独立 worktree，并在 auto_readonly 下等待审批。',
     'health.schedulerActive': '调度运行中', 'health.schedulerIdle': '调度待命', 'top.waiting': '等待同步…',
     'top.refresh': '刷新', 'top.purge': '清空历史', 'top.new': '新建任务', 'top.palette': '命令面板 (Ctrl+K)',
-    'view.overview': '概览', 'view.tasks': '任务', 'view.cachelab': 'Cache Lab', 'view.system': '系统',
+    'view.overview': '概览', 'view.tasks': '任务', 'view.patterns': '编排方案', 'view.cachelab': 'Cache Lab', 'view.system': '系统',
     'viewSub.overview': '任务、网关与缓存的实时状态', 'viewSub.tasks': '看板与列表双视图，3 秒自动刷新',
+    'viewSub.patterns': '点选拓扑，预览后一键派发多智能体任务',
     'viewSub.cachelab': 'DeepSeek 暖缓存命中率与 Cohort 明细', 'viewSub.system': '网关、模型路由与 Worker Profile 配置',
     'common.close': '关闭', 'common.details': '详情 →', 'common.allTasks': '全部任务 →', 'common.view': '查看',
     'metrics.total': '任务总数', 'metrics.totalSub': '当前状态库', 'metrics.active': '活跃 Worker',
@@ -55,11 +68,13 @@ const I18N = {
     'sys.maxSub': '单根并发', 'sys.maxAttempts': '尝试上限', 'sys.maxRetries': '备用重试', 'sys.maxEscalations': '深度升级',
     'sys.cacheAffinity': '缓存亲和', 'sys.cacheWindow': '亲和窗口', 'sys.cacheWarm': '暖样本窗口', 'sys.cacheTarget': '目标命中率', 'sys.cacheMin': '最少暖样本',
     'sys.yes': '已配置', 'sys.no': '未配置', 'sys.active': 'active', 'sys.standby': 'standby', 'sys.none': '—',
-    'dlg.title': '创建协作任务', 'dlg.tabOrch': '自动规划', 'dlg.tabSingle': '单个 Worker', 'dlg.objective': '目标',
+    'dlg.title': '创建协作任务', 'dlg.tabOrch': '自动规划', 'dlg.tabTemplate': '编排模板', 'dlg.tabSingle': '单个 Worker', 'dlg.objective': '目标',
     'dlg.objectivePh': '例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。', 'dlg.workspace': '工作区', 'dlg.mode': '执行模式',
     'dlg.modeAutoReadonly': 'auto_readonly（推荐）', 'dlg.plannerModel': 'Planner 模型', 'dlg.plannerProfile': 'Planner Profile',
     'dlg.gateway': '网关', 'dlg.maxSub': '最大子任务', 'dlg.contextPack': '共享 Context Pack（可选，最多 32KiB）',
     'dlg.contextPackPh': '仅填写多次任务都需要的稳定、已审阅上下文；不要填密钥或动态日志。', 'dlg.submitOrch': '生成任务 DAG',
+    'dlg.template': '编排模板', 'dlg.templateHint': '选择研究型拓扑模板，一键展开为固定 DAG 或引导式 Planner。',
+    'dlg.submitTemplate': '一键编排', 'toast.templateQueued': '模板编排已入队：{id}',
     'dlg.singleObjective': '任务目标', 'dlg.singleObjectivePh': '给 Worker 一个边界清楚、可验证的目标。', 'dlg.kind': '角色',
     'dlg.workerProfile': 'Worker Profile', 'dlg.model': '模型', 'dlg.channel': '执行通道', 'dlg.channelNative': 'Codex 原生子代理桥接',
     'dlg.harness': 'Worker 执行端', 'meta.harness': '执行端',
@@ -76,7 +91,10 @@ const I18N = {
     'gw.needGateway': '至少一个网关连接成功才能委派 Codex 任务',
     'gw.needHarness': '需要 Codex（网关在线）或 ZCode 可用，才能委派任务',
     'gw.needZcode': 'ZCode CLI 不可用，无法提交 ZCode 任务',
-    'gw.needCodexForTask': 'Codex 或网关不可用，无法提交 Codex 任务', 'protocol.native': 'Native Responses', 'protocol.translated': 'Responses → Chat 转译',
+    'gw.needCodexForTask': 'Codex 或网关不可用，无法提交 Codex 任务',
+    'gw.needAgent': '所选 Agent CLI 不可用',
+    'sys.agents': 'Agent CLI 执行端',
+    'protocol.native': 'Native Responses', 'protocol.translated': 'Responses → Chat 转译',
     'opt.autoRoute': '按 Profile / 自动路由', 'opt.noProfile': '不指定 Profile', 'opt.autoGateway': '按模型自动选择（推荐）', 'opt.notRoutable': ' · 当前不可路由',
     'palette.ph': '搜索任务或命令…', 'palette.actions': '命令', 'palette.tasks': '任务', 'palette.noResult': '没有匹配的结果', 'palette.newTask': '新建任务', 'palette.goto': '跳转到{view}',
     'toast.refreshed': '任务状态已刷新', 'toast.needObjective': '请填写目标和工作区', 'toast.orchQueued': '规划任务已入队：{id}',
@@ -91,13 +109,22 @@ const I18N = {
   },
   en: {
     'brand.sub': 'Agent Control Plane',
-    'nav.overview': 'Overview', 'nav.tasks': 'Tasks', 'nav.system': 'System',
+    'nav.overview': 'Overview', 'nav.tasks': 'Tasks', 'nav.patterns': 'Patterns', 'nav.system': 'System',
     'note.eyebrow': 'Safe Mode', 'note.body': 'Write tasks run in an isolated worktree and await approval under auto_readonly.',
     'health.schedulerActive': 'scheduler active', 'health.schedulerIdle': 'scheduler idle', 'top.waiting': 'waiting to sync…',
     'top.refresh': 'Refresh', 'top.purge': 'Clear History', 'top.new': 'New Task', 'top.palette': 'Command palette (Ctrl+K)',
-    'view.overview': 'Overview', 'view.tasks': 'Tasks', 'view.cachelab': 'Cache Lab', 'view.system': 'System',
+    'view.overview': 'Overview', 'view.tasks': 'Tasks', 'view.patterns': 'Orchestration', 'view.cachelab': 'Cache Lab', 'view.system': 'System',
     'viewSub.overview': 'Live status of tasks, gateways and cache', 'viewSub.tasks': 'Board and list views, 3s auto refresh',
+    'viewSub.patterns': 'Pick a topology, preview it, then one-click dispatch',
     'viewSub.cachelab': 'DeepSeek warm-cache hit rate and cohort details', 'viewSub.system': 'Gateways, model routes and worker profiles',
+    'patterns.eyebrow': 'Topology Studio', 'patterns.title': 'Choose an orchestration pattern',
+    'patterns.lead': 'Select a researched topology, preview the graph, then dispatch. Fixed DAGs and guided planners included.',
+    'patterns.pick': 'Select a pattern on the left', 'patterns.pickSub': 'Each card is a multi-agent topology you can run immediately.',
+    'patterns.when': 'Best for', 'patterns.avoid': 'Avoid when', 'patterns.sources': 'Sources',
+    'patterns.cat.all': 'All', 'patterns.cat.hierarchical': 'Hierarchical', 'patterns.cat.parallel': 'Parallel',
+    'patterns.cat.sequential': 'Sequential', 'patterns.cat.iterative': 'Iterative', 'patterns.cat.collaborative': 'Collaborative',
+    'patterns.mode.fixed_dag': 'Fixed DAG', 'patterns.mode.guided_plan': 'Guided plan',
+    'patterns.needTemplate': 'Pick an orchestration pattern first',
     'common.close': 'Close', 'common.details': 'Details →', 'common.allTasks': 'All tasks →', 'common.view': 'View',
     'metrics.total': 'Total Tasks', 'metrics.totalSub': 'Current state store', 'metrics.active': 'Active Workers',
     'metrics.approval': 'Pending Approval', 'metrics.approvalSub': 'Manual confirm before write', 'metrics.rate': 'Completion Rate',
@@ -133,12 +160,14 @@ const I18N = {
     'sys.maxSub': 'Root concurrency', 'sys.maxAttempts': 'Max attempts', 'sys.maxRetries': 'Fallback retries', 'sys.maxEscalations': 'Escalations',
     'sys.cacheAffinity': 'Cache affinity', 'sys.cacheWindow': 'Affinity window', 'sys.cacheWarm': 'Warm window', 'sys.cacheTarget': 'Target rate', 'sys.cacheMin': 'Min warm samples',
     'sys.yes': 'Configured', 'sys.no': 'Missing', 'sys.active': 'active', 'sys.standby': 'standby', 'sys.none': '—',
-    'dlg.title': 'Create Collaboration Task', 'dlg.tabOrch': 'Auto Plan', 'dlg.tabSingle': 'Single Worker', 'dlg.objective': 'Objective',
+    'dlg.title': 'Create Collaboration Task', 'dlg.tabOrch': 'Auto Plan', 'dlg.tabTemplate': 'Templates', 'dlg.tabSingle': 'Single Worker', 'dlg.objective': 'Objective',
     'dlg.objectivePh': 'e.g. Review the login module reliability, split into parallel read-only investigations and summarize evidence.',
     'dlg.workspace': 'Workspace', 'dlg.mode': 'Mode', 'dlg.modeAutoReadonly': 'auto_readonly (recommended)',
     'dlg.plannerModel': 'Planner Model', 'dlg.plannerProfile': 'Planner Profile', 'dlg.gateway': 'Gateway', 'dlg.maxSub': 'Max Subtasks',
     'dlg.contextPack': 'Shared Context Pack (optional, up to 32KiB)',
     'dlg.contextPackPh': 'Only stable, reviewed context reused across tasks; do not include secrets or dynamic logs.', 'dlg.submitOrch': 'Generate Task DAG',
+    'dlg.template': 'Orchestration template', 'dlg.templateHint': 'Pick a researched topology: fixed DAG or guided planner.',
+    'dlg.submitTemplate': 'Run template', 'toast.templateQueued': 'Template queued: {id}',
     'dlg.singleObjective': 'Task Objective', 'dlg.singleObjectivePh': 'Give the worker a well-bounded, verifiable objective.', 'dlg.kind': 'Role',
     'dlg.workerProfile': 'Worker Profile', 'dlg.model': 'Model', 'dlg.channel': 'Execution Channel', 'dlg.channelNative': 'Codex native subagent bridge',
     'dlg.harness': 'Worker harness', 'meta.harness': 'Harness',
@@ -155,7 +184,10 @@ const I18N = {
     'gw.needGateway': 'At least one gateway must be connected to delegate Codex tasks',
     'gw.needHarness': 'Either Codex (with a gateway online) or ZCode must be available to delegate tasks',
     'gw.needZcode': 'ZCode CLI is unavailable; cannot submit ZCode tasks',
-    'gw.needCodexForTask': 'Codex or gateway unavailable; cannot submit Codex tasks', 'protocol.native': 'Native Responses', 'protocol.translated': 'Responses → Chat translated',
+    'gw.needCodexForTask': 'Codex or gateway unavailable; cannot submit Codex tasks',
+    'gw.needAgent': 'Selected agent CLI is unavailable',
+    'sys.agents': 'Agent CLI harnesses',
+    'protocol.native': 'Native Responses', 'protocol.translated': 'Responses → Chat translated',
     'opt.autoRoute': 'By Profile / auto route', 'opt.noProfile': 'No profile', 'opt.autoGateway': 'Auto by model (recommended)', 'opt.notRoutable': ' · not routable',
     'palette.ph': 'Search tasks or commands…', 'palette.actions': 'Commands', 'palette.tasks': 'Tasks', 'palette.noResult': 'No matches', 'palette.newTask': 'New task', 'palette.goto': 'Go to {view}',
     'toast.refreshed': 'Task state refreshed', 'toast.needObjective': 'Please fill in objective and workspace', 'toast.orchQueued': 'Plan task queued: {id}',
@@ -240,9 +272,11 @@ async function api(path, options = {}) {
 const VIEWS = {
   overview: { title: 'view.overview', sub: 'viewSub.overview' },
   tasks: { title: 'view.tasks', sub: 'viewSub.tasks' },
+  patterns: { title: 'view.patterns', sub: 'viewSub.patterns' },
   cachelab: { title: 'view.cachelab', sub: 'viewSub.cachelab' },
   system: { title: 'view.system', sub: 'viewSub.system' },
 };
+const PATTERN_CATEGORIES = ['all', 'hierarchical', 'parallel', 'sequential', 'iterative', 'collaborative'];
 function route() {
   const hash = location.hash.replace(/^#\/?/, '').split('?')[0];
   return VIEWS[hash] ? hash : 'overview';
@@ -262,8 +296,156 @@ function applyRoute() {
 function renderCurrentView() {
   if (state.view === 'overview') renderOverview();
   else if (state.view === 'tasks') renderTasks();
+  else if (state.view === 'patterns') renderPatterns();
   else if (state.view === 'cachelab') renderCacheLab();
   else if (state.view === 'system') renderSystem();
+}
+
+function topologyGlyph(id) {
+  const stroke = 'currentColor';
+  const fill = 'currentColor';
+  const nodes = (points) => points.map(([x, y, r = 5]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" opacity=".9"/>`).join('');
+  const lines = (segs) => segs.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>`).join('');
+  const kind = {
+    magentic_planner: 'tree',
+    mass_guided: 'tree',
+    supervisor_specialists: 'tree',
+    google_adk_graph: 'fan',
+    blackboard_probes: 'fan',
+    debate_council: 'council',
+    sequential_pipeline: 'chain',
+    generate_review: 'pair',
+    iterative_refine: 'loop',
+  }[id] || 'fan';
+  let body = '';
+  if (kind === 'tree') {
+    body = `${lines([[60, 18, 28, 48], [60, 18, 60, 48], [60, 18, 92, 48]])}${nodes([[60, 18, 6], [28, 48], [60, 48], [92, 48]])}`;
+  } else if (kind === 'fan') {
+    body = `${lines([[24, 22, 60, 54], [60, 22, 60, 54], [96, 22, 60, 54]])}${nodes([[24, 22], [60, 22], [96, 22], [60, 54, 6]])}`;
+  } else if (kind === 'council') {
+    body = `${lines([[24, 24, 60, 54], [60, 24, 60, 54], [96, 24, 60, 54]])}${nodes([[24, 24], [60, 24], [96, 24], [60, 54, 6.5]])}<rect x="48" y="46" width="24" height="16" rx="4" fill="${fill}" opacity=".25"/>`;
+  } else if (kind === 'pair') {
+    body = `${lines([[34, 36, 86, 36]])}${nodes([[34, 36, 6], [86, 36, 6]])}`;
+  } else if (kind === 'loop') {
+    body = `<path d="M34 40c0-14 16-22 32-18s24 18 16 30-28 14-40 4" fill="none" stroke="${stroke}" stroke-width="1.8" opacity=".55"/><path d="M78 52l8-2-2 8" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" opacity=".7"/>${nodes([[34, 40], [66, 24], [86, 48]])}`;
+  } else {
+    body = `${lines([[24, 36, 50, 36], [50, 36, 74, 36], [74, 36, 98, 36]])}${nodes([[24, 36], [50, 36], [74, 36], [98, 36]])}`;
+  }
+  return `<svg viewBox="0 0 120 72" aria-hidden="true">${body}</svg>`;
+}
+
+function templateById(id) {
+  return (state.templates || []).find((row) => row.id === id) || null;
+}
+
+function modeLabel(mode) {
+  return t(mode === 'guided_plan' ? 'patterns.mode.guided_plan' : 'patterns.mode.fixed_dag');
+}
+
+function categoryLabel(category) {
+  const key = `patterns.cat.${category}`;
+  return I18N[state.lang][key] ? t(key) : category;
+}
+
+function renderPatternFilters(container, active, onSelect) {
+  if (!container) return;
+  container.innerHTML = PATTERN_CATEGORIES.map((cat) => (
+    `<button type="button" class="${cat === active ? 'active' : ''}" data-pattern-cat="${cat}">${escapeHtml(t(`patterns.cat.${cat}`))}</button>`
+  )).join('');
+  container.querySelectorAll('[data-pattern-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => onSelect(btn.dataset.patternCat));
+  });
+}
+
+function renderPatternCards(container, selectedId, category) {
+  if (!container) return;
+  const rows = (state.templates || []).filter((row) => category === 'all' || row.category === category);
+  container.innerHTML = rows.map((row) => `
+    <button type="button" class="pattern-card ${row.id === selectedId ? 'selected' : ''}" role="option" aria-selected="${row.id === selectedId}" data-template-id="${escapeHtml(row.id)}">
+      <div class="topo-glyph">${topologyGlyph(row.id)}</div>
+      <div class="pattern-card-top">
+        <span class="chip ${row.mode === 'guided_plan' ? 'mode-guided' : 'mode-fixed'}">${escapeHtml(modeLabel(row.mode))}</span>
+        <span class="chip">${escapeHtml(categoryLabel(row.category))}</span>
+      </div>
+      <h3>${escapeHtml(row.name)}</h3>
+      <p>${escapeHtml(row.description)}</p>
+    </button>
+  `).join('') || `<div class="empty"><p>${escapeHtml(t('patterns.pickSub'))}</p></div>`;
+}
+
+function markSelectedPatternCards() {
+  for (const root of [$('#pattern-gallery'), $('#dlg-pattern-gallery')]) {
+    root?.querySelectorAll('[data-template-id]').forEach((btn) => {
+      const selected = btn.dataset.templateId === state.selectedTemplateId;
+      btn.classList.toggle('selected', selected);
+      btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+  }
+}
+
+function syncTemplateSelection(id, { persist = true } = {}) {
+  if (!id) return;
+  state.selectedTemplateId = id;
+  if (persist) localStorage.setItem('lw-template', id);
+  const hidden = $('#template-id');
+  if (hidden) hidden.value = id;
+  const row = templateById(id);
+  const hint = $('#template-hint');
+  if (hint) {
+    hint.textContent = row ? `${row.description} · ${row.when_to_use}` : t('dlg.templateHint');
+  }
+  markSelectedPatternCards();
+  updatePatternInspector();
+}
+
+function updatePatternInspector() {
+  const empty = $('#pattern-inspector-empty');
+  const body = $('#pattern-inspector-body');
+  if (!empty || !body) return;
+  const row = templateById(state.selectedTemplateId);
+  if (!row) {
+    empty.hidden = false;
+    body.hidden = true;
+    return;
+  }
+  empty.hidden = true;
+  body.hidden = false;
+  $('#pattern-detail-glyph').innerHTML = topologyGlyph(row.id);
+  $('#pattern-detail-mode').textContent = modeLabel(row.mode);
+  $('#pattern-detail-mode').className = `chip ${row.mode === 'guided_plan' ? 'mode-guided' : 'mode-fixed'}`;
+  $('#pattern-detail-category').textContent = categoryLabel(row.category);
+  $('#pattern-detail-name').textContent = row.name;
+  $('#pattern-detail-desc').textContent = row.description;
+  $('#pattern-detail-when').textContent = row.when_to_use || '—';
+  $('#pattern-detail-avoid').textContent = row.avoid_when || '—';
+  $('#pattern-detail-sources').textContent = (row.sources || []).join(' · ') || '—';
+  if (row.default_mode) $('#pattern-mode').value = row.default_mode;
+  if (row.max_tasks) $('#pattern-max').value = row.max_tasks;
+}
+
+async function ensureTemplates() {
+  if (state.templates) return state.templates;
+  try {
+    const payload = await api('/api/templates');
+    state.templates = payload.templates || [];
+  } catch (_error) {
+    state.templates = [];
+  }
+  return state.templates;
+}
+
+async function renderPatterns() {
+  await ensureTemplates();
+  renderPatternFilters($('#pattern-filters'), state.templateCategory, (cat) => {
+    state.templateCategory = cat;
+    renderPatterns();
+  });
+  renderPatternCards($('#pattern-gallery'), state.selectedTemplateId, state.templateCategory);
+  updatePatternInspector();
+  const gallery = $('#pattern-gallery');
+  gallery?.querySelectorAll('[data-template-id]').forEach((btn) => {
+    btn.addEventListener('click', () => syncTemplateSelection(btn.dataset.templateId));
+  });
 }
 
 /* ================= metrics (always-on) ================= */
@@ -303,6 +485,17 @@ function updateMetrics() {
 function gwOk(g) { return Boolean(g && g.enabled && g.api_reachable && g.credential_configured); }
 function codexOk() { return Boolean(state.doctor?.codex_path) && (state.doctor?.gateways || []).some((g) => gwOk(g)); }
 function zcodeOk() { return Boolean(state.doctor?.zcode_available); }
+function harnessRows() { return state.doctor?.harnesses || []; }
+function harnessInfo(name) { return harnessRows().find((item) => item.name === name) || null; }
+function harnessAvailable(name) {
+  if (name === 'codex') return codexOk();
+  if (name === 'zcode') return zcodeOk();
+  const row = harnessInfo(name);
+  return Boolean(row && row.enabled && row.available);
+}
+function anyHarnessOk() {
+  return harnessRows().some((row) => harnessAvailable(row.name)) || codexOk() || zcodeOk();
+}
 function updateHealth() {
   const gateways = state.doctor?.gateways || [];
   for (const [mini, name, label] of [['#gw-mini-opencodex', 'opencodex', 'OpenCodex'], ['#gw-mini-cliproxyapi', 'cliproxyapi', 'CLIProxyAPI']]) {
@@ -319,7 +512,7 @@ function updateHealth() {
   schedulerCard.classList.toggle('is-active', active);
   $('#scheduler-role').textContent = active ? t('health.schedulerActive') : t('health.schedulerIdle');
   $('#scheduler-sync').textContent = state.lastSync ? `${t('top.refresh')} · ${relTime(state.lastSync)}` : t('top.waiting');
-  const canDelegate = codexOk() || zcodeOk();
+  const canDelegate = anyHarnessOk();
   const newBtn = $('#new-task-button');
   newBtn.disabled = !canDelegate;
   newBtn.title = canDelegate ? '' : t('gw.needHarness');
@@ -520,6 +713,10 @@ function renderSystem() {
     def(t('sys.codex'), d.codex_path ? `${escapeHtml(d.codex_version || '')}<br><span class="mono">${escapeHtml(d.codex_path)}</span>` : `<span class="bool-bad">${t('sys.no')}</span>`) +
     def(t('sys.zcode'), d.zcode_available ? `${t('sys.yes')}<br><span class="mono">${escapeHtml(d.zcode_path || '')}</span>` : `<span class="bool-bad">${t('sys.no')}</span>`) +
     def(t('sys.defaultHarness'), escapeHtml(d.worker_harness || '—')) +
+    def(t('sys.agents'), (d.harnesses || []).filter((row) => row.enabled !== false).map((row) => {
+      const mark = row.available ? t('sys.yes') : t('sys.no');
+      return `<span class="mono">${escapeHtml(row.name)}</span> · ${mark}`;
+    }).join('<br>') || '—') +
     def(t('sys.zcodeProvider'), zcodeProviderCell(d.zcode_provider)) +
     def(t('sys.home'), escapeHtml(d.home || '—'), true) +
     def(t('sys.database'), escapeHtml(d.database || '—'), true) +
@@ -591,8 +788,9 @@ function populateSelects() {
   const d = state.doctor;
   const models = d?.allowed_models || [];
   const routes = Object.fromEntries((d?.model_routes || []).map((item) => [item.model, item]));
-  for (const id of ['orchestrate-model', 'single-model']) {
+  for (const id of ['orchestrate-model', 'single-model', 'template-model', 'pattern-model']) {
     const select = $(`#${id}`);
+    if (!select) continue;
     const previous = select.value;
     select.innerHTML = `<option value="">${t('opt.autoRoute')}</option>` + models.map((model) => {
       const r = routes[model];
@@ -609,8 +807,9 @@ function populateSelects() {
     select.value = profiles.some((p) => p.name === previous) ? previous : '';
   }
   const gateways = (d?.gateways || []).filter((g) => g.enabled);
-  for (const id of ['orchestrate-gateway', 'single-gateway']) {
+  for (const id of ['orchestrate-gateway', 'single-gateway', 'template-gateway', 'pattern-gateway']) {
     const select = $(`#${id}`);
+    if (!select) continue;
     const previous = select.value;
     select.innerHTML = `<option value="">${t('opt.autoGateway')}</option>` + gateways.map((g) => {
       const protocol = g.response_mode === 'native' ? t('protocol.native') : t('protocol.translated');
@@ -618,6 +817,65 @@ function populateSelects() {
     }).join('');
     select.value = gateways.some((g) => g.name === previous) ? previous : '';
   }
+  const harnessRows = (d?.harnesses || []).filter((row) => row.enabled !== false);
+  const harnessOptions = harnessRows.length
+    ? harnessRows
+    : [
+        { name: 'codex', description: 'Codex', available: codexOk() },
+        { name: 'zcode', description: 'ZCode', available: zcodeOk() },
+      ];
+  const harnessSelect = $('#single-harness');
+  if (harnessSelect) {
+    const previous = harnessSelect.value || d?.worker_harness || 'codex';
+    harnessSelect.innerHTML = harnessOptions.map((row) => {
+      const mark = row.available ? '' : ' · unavailable';
+      const label = row.description ? `${row.name} · ${row.description}${mark}` : `${row.name}${mark}`;
+      return `<option value="${escapeHtml(row.name)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    harnessSelect.value = harnessOptions.some((row) => row.name === previous)
+      ? previous
+      : (harnessOptions[0]?.name || 'codex');
+  }
+  for (const id of ['template-harness', 'pattern-harness']) {
+    const select = $(`#${id}`);
+    if (!select) continue;
+    const previous = select.value;
+    select.innerHTML = `<option value="">default</option>` + harnessOptions.map((row) => {
+      const mark = row.available ? '' : ' · unavailable';
+      const label = row.description ? `${row.name} · ${row.description}${mark}` : `${row.name}${mark}`;
+      return `<option value="${escapeHtml(row.name)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    select.value = harnessOptions.some((row) => row.name === previous) || previous === ''
+      ? previous
+      : '';
+  }
+  syncHarnessFields();
+  populateTemplates();
+}
+
+async function populateTemplates() {
+  await ensureTemplates();
+  if (!templateById(state.selectedTemplateId) && state.templates[0]) {
+    state.selectedTemplateId = state.templates[0].id;
+  }
+  renderDlgTemplatePicker();
+  if (state.view === 'patterns') renderPatterns();
+}
+
+function renderDlgTemplatePicker() {
+  renderPatternFilters($('#dlg-pattern-filters'), state.dlgTemplateCategory, (cat) => {
+    state.dlgTemplateCategory = cat;
+    renderDlgTemplatePicker();
+  });
+  renderPatternCards($('#dlg-pattern-gallery'), state.selectedTemplateId, state.dlgTemplateCategory);
+  wireDlgPatternCards();
+  syncTemplateSelection(state.selectedTemplateId, { persist: false });
+}
+
+function wireDlgPatternCards() {
+  $('#dlg-pattern-gallery')?.querySelectorAll('[data-template-id]').forEach((btn) => {
+    btn.addEventListener('click', () => syncTemplateSelection(btn.dataset.templateId));
+  });
 }
 
 /* ================= drawer ================= */
@@ -666,7 +924,8 @@ function closeDrawer() {
 /* ================= command palette ================= */
 function paletteActions() {
   const actions = [
-    { group: 'palette.actions', icon: '＋', label: t('palette.newTask'), hint: '', run: () => $('#task-dialog').showModal() },
+    { group: 'palette.actions', icon: '＋', label: t('palette.newTask'), hint: '', run: () => openTaskDialog() },
+    { group: 'palette.actions', icon: '⬡', label: t('view.patterns'), hint: '#/patterns', run: () => { location.hash = '#/patterns'; } },
     { group: 'palette.actions', icon: '⟳', label: t('top.refresh'), hint: '', run: () => refresh() },
     { group: 'palette.actions', icon: '⌫', label: t('top.purge'), hint: '', run: () => $('#purge-button').click() },
   ];
@@ -744,6 +1003,42 @@ async function submitOrchestration() {
     await loadTask(result.root_task_id);
   } catch (error) { toast(error.message, true); }
 }
+async function runTemplatePayload(payload, { closeDialog = false } = {}) {
+  if (!payload.template_id) return toast(t('patterns.needTemplate'), true);
+  if (!payload.objective || !payload.workspace) return toast(t('toast.needObjective'), true);
+  try {
+    const result = await api('/api/templates/run', { method: 'POST', body: JSON.stringify(payload) });
+    if (closeDialog) $('#task-dialog').close();
+    const follow = result.root_task_id || result.root_id || (result.tasks && result.tasks[0] && result.tasks[0].task_id);
+    toast(t('toast.templateQueued', { id: follow || payload.template_id }));
+    await refresh(true);
+    if (follow) await loadTask(follow);
+  } catch (error) { toast(error.message, true); }
+}
+async function submitTemplate() {
+  await runTemplatePayload({
+    template_id: $('#template-id').value || state.selectedTemplateId,
+    objective: $('#template-objective').value.trim(),
+    workspace: $('#template-workspace').value.trim(),
+    mode: $('#template-mode').value,
+    harness: $('#template-harness').value || null,
+    model: $('#template-model').value || null,
+    gateway: $('#template-gateway').value || null,
+    max_tasks: Number($('#template-max').value) || null,
+  }, { closeDialog: true });
+}
+async function submitPattern() {
+  await runTemplatePayload({
+    template_id: state.selectedTemplateId,
+    objective: $('#pattern-objective').value.trim(),
+    workspace: $('#pattern-workspace').value.trim(),
+    mode: $('#pattern-mode').value,
+    harness: $('#pattern-harness').value || null,
+    model: $('#pattern-model').value || null,
+    gateway: $('#pattern-gateway').value || null,
+    max_tasks: Number($('#pattern-max').value) || null,
+  });
+}
 async function submitSingle() {
   const success = $('#single-success').value.trim();
   const payload = {
@@ -763,10 +1058,17 @@ async function submitSingle() {
     context_pack: $('#single-context-pack').value || null,
   };
   if (!payload.objective || !payload.workspace) return toast(t('toast.needObjective'), true);
-  if (payload.harness === 'zcode') {
-    if (payload.gateway) payload.gateway = null;
-    if (!zcodeOk()) return toast(t('gw.needZcode'), true);
-  } else if (!codexOk()) return toast(t('gw.needCodexForTask'), true);
+  const info = harnessInfo(payload.harness);
+  const gatewayless = payload.harness === 'zcode' || Boolean(info?.gatewayless);
+  if (gatewayless && payload.gateway) payload.gateway = null;
+  if (!harnessAvailable(payload.harness)) {
+    return toast(
+      payload.harness === 'zcode' ? t('gw.needZcode')
+        : payload.harness === 'codex' ? t('gw.needCodexForTask')
+          : t('gw.needAgent'),
+      true,
+    );
+  }
   try {
     const result = await api('/api/tasks', { method: 'POST', body: JSON.stringify(payload) });
     $('#task-dialog').close();
@@ -780,7 +1082,7 @@ async function submitSingle() {
 document.addEventListener('click', async (event) => {
   const open = event.target.closest('[data-open-task]');
   if (open) return loadTask(open.dataset.openTask);
-  if (event.target.closest('[data-open-new]')) return $('#task-dialog').showModal();
+  if (event.target.closest('[data-open-new]')) return openTaskDialog();
   const approve = event.target.closest('[data-approve]');
   if (approve) {
     const body = { approval_id: approve.dataset.approvalId || null, scope_digest: approve.dataset.scopeDigest || null };
@@ -828,9 +1130,11 @@ function setLanguage(lang) {
   toast(t(lang === 'zh' ? 'toast.langZh' : 'toast.langEn'));
 }
 $$('.lang-btn').forEach((button) => button.addEventListener('click', () => setLanguage(button.dataset.lang)));
-$$('.tab').forEach((button) => button.addEventListener('click', () => {
-  $$('.tab').forEach((item) => item.classList.toggle('active', item === button));
-  $$('#task-form-shell .tab-pane').forEach((pane) => pane.hidden = pane.id !== `pane-${button.dataset.tab}`);
+$$('#task-form-shell .tab').forEach((button) => button.addEventListener('click', () => {
+  $$('#task-form-shell .tab').forEach((item) => item.classList.toggle('active', item === button));
+  $$('#task-form-shell .tab-pane').forEach((pane) => { pane.hidden = pane.id !== `pane-${button.dataset.tab}`; });
+  syncDialogWidth();
+  if (button.dataset.tab === 'template') populateTemplates();
 }));
 $$('.dtab').forEach((button) => button.addEventListener('click', () => {
   $$('.dtab').forEach((item) => item.classList.toggle('active', item === button));
@@ -838,26 +1142,45 @@ $$('.dtab').forEach((button) => button.addEventListener('click', () => {
 }));
 $('#search-input').addEventListener('input', (event) => { state.search = event.target.value; renderTasks(); });
 function syncHarnessFields() {
-  const zcode = $('#single-harness').value === 'zcode';
+  const harness = $('#single-harness')?.value || 'codex';
+  const info = harnessInfo(harness);
+  const gatewayless = harness === 'zcode' || Boolean(info?.gatewayless);
   const nativeOption = $('#single-channel').querySelector('option[value="native_subagent"]');
-  if (zcode) {
+  if (gatewayless) {
     $('#single-channel').value = 'lightworker_worker';
-    nativeOption.disabled = true;
-  } else {
+    if (nativeOption) nativeOption.disabled = true;
+  } else if (nativeOption) {
     nativeOption.disabled = false;
   }
-  $('#single-gateway').disabled = zcode;
+  $('#single-gateway').disabled = gatewayless;
   const submit = $('#submit-single');
-  const ok = zcode ? zcodeOk() : codexOk();
+  const ok = harnessAvailable(harness);
   submit.disabled = !ok;
-  submit.title = ok ? '' : t(zcode ? 'gw.needZcode' : 'gw.needCodexForTask');
+  submit.title = ok ? '' : (
+    harness === 'zcode' ? t('gw.needZcode')
+      : harness === 'codex' ? t('gw.needCodexForTask')
+        : t('gw.needAgent')
+  );
 }
 $('#single-harness').addEventListener('change', syncHarnessFields);
 $('#single-channel').addEventListener('change', () => {
   if ($('#single-channel').value === 'native_subagent') $('#single-harness').value = 'codex';
   syncHarnessFields();
 });
-$('#new-task-button').addEventListener('click', () => $('#task-dialog').showModal());
+function syncDialogWidth() {
+  const active = $('#task-form-shell .tab.active')?.dataset.tab;
+  $('#task-dialog')?.classList.toggle('modal-wide', active === 'template');
+}
+function openTaskDialog(tab = null) {
+  if (tab) {
+    $$('#task-form-shell .tab').forEach((item) => item.classList.toggle('active', item.dataset.tab === tab));
+    $$('#task-form-shell .tab-pane').forEach((pane) => { pane.hidden = pane.id !== `pane-${tab}`; });
+  }
+  $('#task-dialog').showModal();
+  syncDialogWidth();
+  if (($('#task-form-shell .tab.active')?.dataset.tab) === 'template') populateTemplates();
+}
+$('#new-task-button').addEventListener('click', () => openTaskDialog());
 $('#refresh-button').addEventListener('click', () => refresh());
 $('#purge-button').addEventListener('click', async () => {
   if (!confirm(t('confirm.purge'))) return;
@@ -869,6 +1192,8 @@ $('#purge-button').addEventListener('click', async () => {
   } catch (error) { toast(error.message, true); }
 });
 $('#submit-orchestrate').addEventListener('click', submitOrchestration);
+$('#submit-template').addEventListener('click', submitTemplate);
+$('#submit-pattern')?.addEventListener('click', submitPattern);
 $('#submit-single').addEventListener('click', submitSingle);
 $('#close-task-dialog').addEventListener('click', () => $('#task-dialog').close());
 $('#close-drawer').addEventListener('click', closeDrawer);

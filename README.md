@@ -31,7 +31,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-LightWorker is a lightweight, local-first multi-agent task runner with no third-party Python runtime dependencies. It provides dual worker harness execution for both OpenAI Codex and ZCode / GLM CLI, persists the task DAG in SQLite, and uses an isolated Git worktree for write tasks.
+LightWorker is a lightweight, local-first multi-agent task runner with no third-party Python runtime dependencies. It provides specialized worker harnesses for OpenAI Codex and ZCode / GLM CLI, plus a declarative profile layer for other headless agent CLIs (Claude Code, Cursor, Gemini, OpenCode, Aider, Goose, and more). It persists the task DAG in SQLite, and uses an isolated Git worktree for write tasks.
 
 > **Current release:** `v0.8.0` makes task state trustworthy: every task persists its real backend session id (codex thread / ZCode sessionId), restart reconciliation probes pid liveness instead of blanket-orphaning, and a reaper clears tasks whose worker process died without reporting — no more stuck "running" rows. It also passes `ZCODE_*` runtime hints through to the ZCode CLI, restoring compatibility with ZCode 0.17+. It retains dual harness support (`CodexWorker` + `ZCodeWorker`) and the Codex-native subagent bridge introduced in v0.6.0. By default, LightWorker listens only on the local loopback address and does not automatically commit, merge, push, or publish; write tasks require approval and run in an isolated Git worktree. See [CODEX_NATIVE_BRIDGE.md](docs/CODEX_NATIVE_BRIDGE.md) and [README_CN.md](README_CN.md).
 
@@ -39,11 +39,12 @@ LightWorker is a lightweight, local-first multi-agent task runner with no third-
 
 | Capability | What it does |
 |---|---|
-| Dual Worker Harness | Native execution for both OpenAI Codex (`CodexWorker`) and ZCode / GLM CLI (`ZCodeWorker`) with dynamic routing |
+| Multi Worker Harness | Specialized Codex + ZCode workers, plus configurable generic CLI profiles (`claude`, `cursor`, `gemini`, `opencode`, …) |
 | ZCode Auto-Detection | Zero-config discovery for standard ZCode installation paths: `%ProgramFiles%` / `%LOCALAPPDATA%` on Windows, `/Applications/ZCode.app` or `~/Applications/ZCode.app` on macOS |
 | Persistent task DAG | SQLite WAL stores tasks, dependencies, events, PIDs, results, and worktree information |
 | Codex-native bridge | Durable native dispatch tickets, lease protection, native thread IDs, and host callbacks for `spawn_agent` / wait results |
 | Automatic decomposition and parallelism | Lead Codex generates a directed acyclic task graph; independent read-only Workers can run in parallel |
+| One-click orchestration templates | Research-backed topologies (Magentic, Google ADK/Mass, maker–checker, debate, blackboard, …) as fixed DAGs or guided planners — see [ORCHESTRATION_PATTERNS.md](docs/ORCHESTRATION_PATTERNS.md) |
 | Reasoning-aware routing | Mechanical tasks go to DeepSeek V4 Flash by default; complex tasks use `gpt-5.6-sol` |
 | Approval and isolation | `auto_readonly` runs read-only tasks automatically; write tasks wait for approval and enter an isolated Git worktree |
 | Three control surfaces | CLI, Codex MCP, and the local Web Console share the same scheduler and state store |
@@ -139,6 +140,17 @@ lightworker orchestrate `
   --mode auto_readonly `
   --run `
   "Find the cause of intermittent HTTP 500 errors in the login endpoint and provide an evidence-backed remediation plan."
+```
+
+Or one-click a researched topology template (fixed DAG or guided planner):
+
+```powershell
+lightworker template list
+lightworker template run google_adk_graph `
+  --workspace "/path/to/project" `
+  --mode auto_readonly `
+  --run `
+  "Probe architecture, runtime failures, and tests for the login 500s, then synthesize."
 ```
 
 Example default routing in v0.8.0:

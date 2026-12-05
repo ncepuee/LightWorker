@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from .agent_profiles import builtin_harness_names
+
 
 TERMINAL_STATUSES = {"completed", "failed", "cancelled", "blocked", "orphaned"}
 # Native work remains active while the Codex host owns the spawned thread.
@@ -23,7 +25,9 @@ KNOWN_STATUSES = {
 KNOWN_KINDS = {"plan", "explore", "execute", "review", "image"}
 READ_ONLY_KINDS = {"plan", "explore", "review", "image"}
 KNOWN_EXECUTION_CHANNELS = {"lightworker_worker", "native_subagent"}
-KNOWN_HARNESSES = {"codex", "zcode"}
+# Specialized harnesses plus built-in generic CLI profiles. Runtime config may
+# add more via [agents.*]; prefer ``cfg.known_harnesses()``.
+KNOWN_HARNESSES = set(builtin_harness_names())
 
 
 @dataclass(slots=True)
