@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .agent_profiles import AgentProfile, is_gatewayless_harness
+from .agent_profiles import AgentProfile, is_gatewayless_harness, readonly_unsupported_message
 from .cache import PROMPT_PROTOCOL_VERSION
 from .config import Config, GatewayConfig, resolve_executable
 from .models import RunResult, TaskSpec
@@ -1246,8 +1246,12 @@ class GenericCliWorker:
                 return [executable]
         return None
 
+    @staticmethod
+    def _is_write_task(spec: TaskSpec) -> bool:
+        return spec.sandbox == "workspace-write" and spec.kind == "execute"
+
     def _mode_args(self, spec: TaskSpec) -> tuple[str, ...]:
-        write = spec.sandbox == "workspace-write" and spec.kind == "execute"
+        write = self._is_write_task(spec)
         args = list(self.profile.write_args if write else self.profile.readonly_args)
         if write and self.profile.allow_auto_permissions and self.profile.auto_permission_args:
             args.extend(self.profile.auto_permission_args)
@@ -1286,6 +1290,11 @@ class GenericCliWorker:
         on_pid: PidCallback,
         is_cancelled: CancelCheck,
     ) -> RunResult:
+        # Fail closed: read-only tasks run in the original workspace, so never
+        # launch a CLI whose read-only mode rests on the prompt alone unless the
+        # profile explicitly opts in.
+        if not self._is_write_task(spec) and not self.profile.supports_readonly():
+            return RunResult(status="failed", error=readonly_unsupported_message(self.profile))
         resolved_cwd = str(Path(cwd).resolve())
         result_path = self.cfg.results_dir / f"{task_id}.json"
         raw_path = self.cfg.results_dir / f"{task_id}.raw.txt" if self.cfg.retain_redacted_raw_results else None

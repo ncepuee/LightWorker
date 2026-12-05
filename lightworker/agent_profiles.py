@@ -37,9 +37,20 @@ class AgentProfile:
     gatewayless: bool = True
     env_prefixes: tuple[str, ...] = ()
     allow_auto_permissions: bool = False
+    # Read-only tasks run in the original workspace, so they are refused unless
+    # ``readonly_args`` makes the CLI itself read-only. Setting this accepts a
+    # prompt-only restriction for CLIs that offer no read-only flags.
+    allow_unenforced_readonly: bool = False
     enabled: bool = True
     # Extra executable names tried when ``command`` is missing from PATH.
     command_fallbacks: tuple[str, ...] = ()
+
+    def readonly_enforced(self) -> bool:
+        """Whether CLI flags (not just the prompt) restrict read-only tasks."""
+        return bool(self.readonly_args)
+
+    def supports_readonly(self) -> bool:
+        return self.readonly_enforced() or self.allow_unenforced_readonly
 
     def to_public_dict(self, *, available: bool | None = None) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -51,6 +62,8 @@ class AgentProfile:
             "gatewayless": self.gatewayless,
             "enabled": self.enabled,
             "allow_auto_permissions": self.allow_auto_permissions,
+            "readonly_supported": self.supports_readonly(),
+            "readonly_enforced": self.readonly_enforced(),
             "specialized": False,
         }
         if available is not None:
@@ -83,7 +96,8 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
     "cursor": _profile(
         name="cursor",
         command="agent",
-        command_fallbacks=("cursor-agent", "cursor"),
+        # ``cursor`` is the editor launcher, not the agent CLI.
+        command_fallbacks=("cursor-agent",),
         description="Cursor Agent CLI",
         prompt_mode="flag",
         prompt_flag="-p",
@@ -218,7 +232,12 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         name="pi",
         command="pi",
         description="Pi agent CLI",
+        # -p/--print is a boolean (run once and exit); the prompt is positional.
         prompt_mode="positional",
+        common_args=("-p",),
+        # Pi has no approval system and enables bash/edit/write by default;
+        # --tools replaces that set, and --no-mcp drops MCP tools it keeps.
+        readonly_args=("--tools", "read,grep,find,ls", "--no-mcp"),
         output_format="text",
         env_prefixes=("PI_",),
     ),
@@ -319,6 +338,7 @@ def _apply_override(base: AgentProfile, raw: dict[str, Any]) -> AgentProfile:
         "gatewayless",
         "env_prefixes",
         "allow_auto_permissions",
+        "allow_unenforced_readonly",
         "enabled",
         "command_fallbacks",
     }
@@ -340,7 +360,7 @@ def _apply_override(base: AgentProfile, raw: dict[str, Any]) -> AgentProfile:
             "command_fallbacks",
         }:
             kwargs[field_name] = _as_str_tuple(value, field_name)
-        elif field_name in {"gatewayless", "allow_auto_permissions", "enabled"}:
+        elif field_name in {"gatewayless", "allow_auto_permissions", "allow_unenforced_readonly", "enabled"}:
             if not isinstance(value, bool):
                 raise ValueError(f"{field_name} must be a TOML boolean (true/false)")
             kwargs[field_name] = value
@@ -387,6 +407,16 @@ def is_gatewayless_harness(
     source = profiles if profiles is not None else BUILTIN_PROFILES
     profile = source.get(harness)
     return bool(profile and profile.gatewayless)
+
+
+def readonly_unsupported_message(profile: AgentProfile) -> str:
+    return (
+        f"Harness {profile.name!r} has no read-only flags (readonly_args), so "
+        "explore/review/plan tasks could modify the original workspace. Use it "
+        "for execute tasks (isolated worktree), configure readonly_args, or set "
+        f"[agents.{profile.name}] allow_unenforced_readonly = true to accept a "
+        "prompt-only restriction"
+    )
 
 
 def managed_model_marker(harness: str) -> str:

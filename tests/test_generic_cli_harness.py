@@ -156,6 +156,7 @@ command = "python3"
 prompt_mode = "positional"
 common_args = ["{script.as_posix()}"]
 output_format = "text"
+allow_unenforced_readonly = true
 """,
     )
     worker = GenericCliWorker(cfg, cfg.agent_profiles["fake"])
@@ -252,6 +253,7 @@ command = "python3"
 prompt_mode = "positional"
 common_args = ["{script.as_posix()}"]
 output_format = "text"
+allow_unenforced_readonly = true
 """,
     )
     events: list[tuple[str, dict]] = []
@@ -277,3 +279,125 @@ def test_doctor_lists_harnesses(tmp_path):
     doctor = service.doctor()
     names = {row["name"] for row in doctor["harnesses"]}
     assert {"codex", "zcode", "claude", "cursor", "gemini"}.issubset(names)
+
+
+READONLY_ENFORCED = {"claude", "cursor", "opencode", "aider", "pi", "codex-cli"}
+
+
+def test_builtin_readonly_support_requires_cli_flags():
+    for name, profile in BUILTIN_PROFILES.items():
+        assert profile.supports_readonly() == (name in READONLY_ENFORCED), name
+        assert profile.supports_readonly() == bool(profile.readonly_args), name
+
+
+def test_pi_profile_uses_print_mode_and_readonly_tools(tmp_path, monkeypatch):
+    profile = BUILTIN_PROFILES["pi"]
+    assert profile.common_args == ("-p",)
+    assert profile.readonly_args == ("--tools", "read,grep,find,ls", "--no-mcp")
+    cfg = make_config(tmp_path)
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["pi"])
+    monkeypatch.setattr(worker, "_command_prefix", lambda: ["pi"])
+    args, stdin_text = worker._build_args(
+        make_spec(sandbox="read-only", kind="review", harness="pi"), str(tmp_path), "PROMPT"
+    )
+    assert args == ["pi", "-p", "--tools", "read,grep,find,ls", "--no-mcp", "PROMPT"]
+    assert stdin_text is None
+    write_args, _ = worker._build_args(
+        make_spec(sandbox="workspace-write", kind="execute", harness="pi"), str(tmp_path), "PROMPT"
+    )
+    assert "--tools" not in write_args
+
+
+def test_cursor_profile_does_not_fall_back_to_editor_launcher():
+    assert "cursor" not in BUILTIN_PROFILES["cursor"].command_fallbacks
+
+
+@pytest.mark.parametrize("kind", ["explore", "review"])
+def test_delegate_task_rejects_readonly_kind_without_readonly_flags(tmp_path, kind):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    with pytest.raises(PolicyError, match="allow_unenforced_readonly"):
+        service.delegate_task(
+            {"objective": "inspect", "workspace": str(tmp_path), "kind": kind, "harness": "gemini"}
+        )
+
+
+def test_delegate_task_allows_execute_without_readonly_flags(tmp_path):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    queued = service.delegate_task(
+        {"objective": "change", "workspace": str(tmp_path), "kind": "execute", "harness": "gemini"}
+    )
+    assert queued["task_id"]
+
+
+def test_delegate_task_readonly_opt_in(tmp_path):
+    cfg = make_config(
+        tmp_path,
+        """
+[agents.gemini]
+allow_unenforced_readonly = true
+""",
+    )
+    assert cfg.agent_profiles["gemini"].supports_readonly()
+    assert not cfg.agent_profiles["gemini"].readonly_enforced()
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    queued = service.delegate_task(
+        {"objective": "inspect", "workspace": str(tmp_path), "kind": "explore", "harness": "gemini"}
+    )
+    assert queued["status"] == "queued"
+
+
+def test_batch_rejects_readonly_task_without_readonly_flags(tmp_path):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    with pytest.raises(PolicyError, match="read-only flags"):
+        service.delegate_batch(
+            [{"id": "a", "objective": "inspect", "workspace": str(tmp_path), "kind": "explore", "harness": "goose"}]
+        )
+
+
+def test_merge_rejects_string_boolean_for_unenforced_readonly():
+    with pytest.raises(ValueError, match="TOML boolean"):
+        merge_agent_profiles({"gemini": {"allow_unenforced_readonly": "true"}})
+
+
+def test_generic_worker_refuses_readonly_task_without_flags(tmp_path):
+    marker = tmp_path / "launched"
+    script = tmp_path / "fake-agent.py"
+    script.write_text(f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
+    cfg = make_config(
+        tmp_path,
+        f"""
+[agents.unsafe]
+command = "python3"
+prompt_mode = "positional"
+common_args = ["{script.as_posix()}"]
+output_format = "text"
+""",
+    )
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["unsafe"])
+    result = worker.run(
+        "task-unsafe",
+        make_spec(kind="explore", harness="unsafe"),
+        tmp_path,
+        on_event=lambda *args: None,
+        on_pid=lambda pid: None,
+        is_cancelled=lambda: False,
+    )
+    assert result.status == "failed"
+    assert "allow_unenforced_readonly" in (result.error or "")
+    assert not marker.exists()
+
+
+def test_doctor_reports_readonly_support(tmp_path):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    rows = {row["name"]: row for row in service._harness_doctor()}
+    assert rows["claude"]["readonly_supported"] is True
+    assert rows["gemini"]["readonly_supported"] is False

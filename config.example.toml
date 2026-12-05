@@ -44,11 +44,24 @@ codex_sandbox_network_access = false
 # codex_model_catalog = "C:\\Users\\you\\.codex\\opencodex-catalog.json"
 
 # Optional overrides / custom agent CLIs. Keep these tables after all [runner]
-# keys so uncommenting them does not steal later runner settings. Built-ins
-# ship ready-to-use; set allow_auto_permissions = true only for disposable
-# worktrees when you accept that CLI's bypass flags (never enabled by default).
+# keys so uncommenting them does not steal later runner settings.
+#
+# Read-only tasks (explore/review/plan) run in the ORIGINAL workspace, so a
+# profile accepts them only when readonly_args make the CLI itself read-only
+# (built-ins: claude, cursor, opencode, aider, pi, codex-cli). Other CLIs are
+# limited to execute tasks in an isolated worktree unless you set
+# allow_unenforced_readonly = true, which relies on the prompt alone.
+#
+# allow_auto_permissions = true adds the CLI's bypass flags
+# (--dangerously-skip-permissions / --yolo / --force) to execute tasks. A git
+# worktree is NOT a sandbox: the agent can then run any command, write outside
+# the worktree, and use every credential it receives (env_prefixes, e.g.
+# GH_* / GITHUB_* for copilot). Enable it only inside a container or a
+# disposable machine. Never enabled by default.
 # [agents.claude]
 # allow_auto_permissions = false
+# [agents.gemini]
+# allow_unenforced_readonly = false
 # [agents.mybot]
 # command = "mybot"
 # prompt_mode = "flag"
