@@ -8,6 +8,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from .agent_profiles import profile_allows_readonly_kind
 from .approval import stamp_approval
 from .cache import configure_task_cache
 from .config import Config
@@ -377,6 +378,11 @@ class Scheduler:
             harness = str(item.get("harness") or self.cfg.worker_harness or "codex")
             if harness not in self.cfg.known_harnesses():
                 raise PolicyError(f"Invalid planned task {name!r}: unknown harness {harness!r}")
+            if not profile_allows_readonly_kind(harness, kind, self.cfg.agent_profiles):
+                raise PolicyError(
+                    f"Invalid planned task {name!r}: harness {harness!r} has no verified "
+                    f"read-only restriction for {kind} tasks"
+                )
             execution_channel = str(item.get("execution_channel", "lightworker_worker"))
             if self.cfg.is_gatewayless_harness(harness) and execution_channel == "native_subagent":
                 raise PolicyError(f"Invalid planned task {name!r}: native_subagent channel requires the codex harness")

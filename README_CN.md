@@ -35,7 +35,7 @@ LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker 
 正式版 `0.8.0` 引入任务级状态可信（后端会话标识、pid 存活对账、无主死进程收割）并继承 Dual Worker Harness 能力 **Dual Worker Harness** 架构，并继承 `0.6.0` 的原生 Subagent Bridge 能力：
 
 - **Multi Worker Harness**：`CodexWorker` / `ZCodeWorker` 专用实现 + `GenericCliWorker` 通用 CLI Profile（`claude` / `cursor` / `gemini` / `opencode` 等）；任务 `harness` 字段动态路由。
-- **`[agents.*]` 可扩展**：覆盖内置 profile 或注册自定义 agent CLI；默认不开启危险 bypass，写任务仍走审批 + 隔离 worktree。
+- **`[agents.*]` 可扩展**：覆盖内置 profile 或注册自定义 agent CLI；默认不开启危险 bypass，写任务仍走审批 + 隔离 worktree；explore/review 在无 `readonly_args`（或显式 `readonly_verified`）时 fail-closed。
 - **ZCode 零配置自动探测**：自动识别标准安装路径——Windows 的系统标准应用路径、`%ProgramFiles%` 及 `%LOCALAPPDATA%`，macOS 的 `/Applications/ZCode.app` 与 `~/Applications/ZCode.app`（CLI 入口为应用包内 `Contents/Resources/glm/zcode.cjs`）。
 - **安全模式对齐**：写任务严格映射至 `--mode edit`，只读任务映射至 `--mode plan`，严格拒绝破坏性 `yolo` 模式。
 - Lead Codex 自动生成依赖任务图。

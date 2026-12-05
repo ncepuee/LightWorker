@@ -15,6 +15,7 @@
 
 - Generic CLI 安全收紧：Cursor 只读用 `--mode ask`；OpenCode 只读用 `--agent plan`；Aider 默认禁自动/脏提交，且 `--yes-always` 仅在 `allow_auto_permissions` 开启时附加；布尔配置拒绝字符串 `"false"` 误开。
 - Amp / Copilot / Antigravity / Continue 改为正确的 headless prompt 形态；非 JSON 文本回退不再记为 schema 校验成功；`config.example.toml` 的 `[agents.*]` 示例移到 `[runner]` 全部键之后。
+- **只读 fail-closed**：explore/review 在 profile 无 `readonly_args` 且未显式 `readonly_verified` 时，于入队（service/batch/scheduler）与 worker 侧拒绝；`pi` 只读改为 `--tools read,grep,find,ls`；移除 `cursor`/`antigravity` 易误报可用的危险 command fallback；`config.example.toml` 明确 worktree ≠ sandbox。
 
 ### Changed
 
@@ -23,6 +24,7 @@
 - 默认仍拒绝危险 bypass；仅当 profile 显式 `allow_auto_permissions = true` 时，才附加各 CLI 的 auto-permission 参数。
 - Generic CLI 显式 `--model` 会转发 `requested_model`（不再被 `{harness}-managed` 审计标记吞掉）。
 - 暂不支持 `gatewayless=false` 的通用 profile（需网关注入时请用 `codex`）；`copilot` 不再错误回退到 `gh`。
+- AgentProfile 新增 `readonly_verified` / `supports_readonly()`；doctor / harness 列表对外暴露只读能力。
 
 ## 0.8.0 - 2026-10-24
 

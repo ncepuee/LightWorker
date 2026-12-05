@@ -40,6 +40,14 @@ class AgentProfile:
     enabled: bool = True
     # Extra executable names tried when ``command`` is missing from PATH.
     command_fallbacks: tuple[str, ...] = ()
+    # Explicit opt-out of fail-closed read-only enforcement. Prefer setting
+    # ``readonly_args`` to CLI flags that actually deny writes; only set this
+    # when you knowingly accept prompt-only / default CLI permissions.
+    readonly_verified: bool = False
+
+    def supports_readonly(self) -> bool:
+        """True when explore/review can run without relying on prompt text alone."""
+        return bool(self.readonly_args) or self.readonly_verified
 
     def to_public_dict(self, *, available: bool | None = None) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -51,6 +59,8 @@ class AgentProfile:
             "gatewayless": self.gatewayless,
             "enabled": self.enabled,
             "allow_auto_permissions": self.allow_auto_permissions,
+            "readonly_verified": self.readonly_verified,
+            "supports_readonly": self.supports_readonly(),
             "specialized": False,
         }
         if available is not None:
@@ -63,8 +73,10 @@ def _profile(**kwargs: Any) -> AgentProfile:
 
 
 # Built-in profiles follow each CLI's documented non-interactive entrypoint.
-# Flags prefer safer permission modes by default; ``allow_auto_permissions``
-# (config) opts into worktree-friendly bypass flags when the user enables them.
+# Flags prefer safer permission modes by default. ``allow_auto_permissions``
+# opts into bypass flags; a git worktree is NOT a sandbox — only enable those
+# flags inside a container or disposable machine, and remember env_prefixes may
+# still expose provider tokens (e.g. GH_*/GITHUB_* for copilot).
 BUILTIN_PROFILES: dict[str, AgentProfile] = {
     "claude": _profile(
         name="claude",
@@ -83,7 +95,8 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
     "cursor": _profile(
         name="cursor",
         command="agent",
-        command_fallbacks=("cursor-agent", "cursor"),
+        # Do not fall back to bare ``cursor`` (editor launcher, not agent CLI).
+        command_fallbacks=("cursor-agent",),
         description="Cursor Agent CLI",
         prompt_mode="flag",
         prompt_flag="-p",
@@ -197,7 +210,8 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
     "antigravity": _profile(
         name="antigravity",
         command="agy",
-        command_fallbacks=("antigravity",),
+        # Avoid falling back to an IDE/product launcher named ``antigravity``.
+        command_fallbacks=(),
         description="Google Antigravity CLI",
         prompt_mode="flag",
         prompt_flag="-p",
@@ -218,7 +232,10 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         name="pi",
         command="pi",
         description="Pi agent CLI",
-        prompt_mode="positional",
+        prompt_mode="flag",
+        prompt_flag="-p",
+        # Allowlist read-only tools; default pi enables edit/write/bash.
+        readonly_args=("--tools", "read,grep,find,ls"),
         output_format="text",
         env_prefixes=("PI_",),
     ),
@@ -321,6 +338,7 @@ def _apply_override(base: AgentProfile, raw: dict[str, Any]) -> AgentProfile:
         "allow_auto_permissions",
         "enabled",
         "command_fallbacks",
+        "readonly_verified",
     }
     unknown = sorted(set(raw) - allowed)
     if unknown:
@@ -340,7 +358,12 @@ def _apply_override(base: AgentProfile, raw: dict[str, Any]) -> AgentProfile:
             "command_fallbacks",
         }:
             kwargs[field_name] = _as_str_tuple(value, field_name)
-        elif field_name in {"gatewayless", "allow_auto_permissions", "enabled"}:
+        elif field_name in {
+            "gatewayless",
+            "allow_auto_permissions",
+            "enabled",
+            "readonly_verified",
+        }:
             if not isinstance(value, bool):
                 raise ValueError(f"{field_name} must be a TOML boolean (true/false)")
             kwargs[field_name] = value
@@ -387,6 +410,23 @@ def is_gatewayless_harness(
     source = profiles if profiles is not None else BUILTIN_PROFILES
     profile = source.get(harness)
     return bool(profile and profile.gatewayless)
+
+
+def profile_allows_readonly_kind(
+    harness: str,
+    kind: str,
+    profiles: dict[str, AgentProfile] | None = None,
+) -> bool:
+    """Return whether ``harness`` may run non-execute kinds in the source workspace."""
+    if kind == "execute":
+        return True
+    if harness in SPECIALIZED_HARNESSES:
+        return True
+    source = profiles if profiles is not None else BUILTIN_PROFILES
+    profile = source.get(harness)
+    if profile is None:
+        return False
+    return profile.supports_readonly()
 
 
 def managed_model_marker(harness: str) -> str:

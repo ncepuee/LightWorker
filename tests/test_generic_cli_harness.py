@@ -2,7 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from lightworker.agent_profiles import BUILTIN_PROFILES, known_harnesses, merge_agent_profiles
+from lightworker.agent_profiles import (
+    BUILTIN_PROFILES,
+    known_harnesses,
+    merge_agent_profiles,
+    profile_allows_readonly_kind,
+)
 from lightworker.config import load_config
 from lightworker.models import TaskSpec
 from lightworker.policy import PolicyError
@@ -140,6 +145,23 @@ allow_auto_permissions = true
     assert "--dangerously-skip-permissions" in write
 
 
+def test_builtin_readonly_profiles_are_marked():
+    assert BUILTIN_PROFILES["claude"].supports_readonly()
+    assert BUILTIN_PROFILES["cursor"].supports_readonly()
+    assert BUILTIN_PROFILES["opencode"].supports_readonly()
+    assert BUILTIN_PROFILES["aider"].supports_readonly()
+    assert BUILTIN_PROFILES["pi"].supports_readonly()
+    assert BUILTIN_PROFILES["pi"].readonly_args == ("--tools", "read,grep,find,ls")
+    assert not BUILTIN_PROFILES["gemini"].supports_readonly()
+    assert not BUILTIN_PROFILES["copilot"].supports_readonly()
+    assert profile_allows_readonly_kind("codex", "explore")
+    assert profile_allows_readonly_kind("claude", "explore")
+    assert not profile_allows_readonly_kind("gemini", "explore")
+    assert profile_allows_readonly_kind("gemini", "execute")
+    assert BUILTIN_PROFILES["cursor"].command_fallbacks == ("cursor-agent",)
+    assert BUILTIN_PROFILES["antigravity"].command_fallbacks == ()
+
+
 def test_generic_worker_runs_fake_cli(tmp_path):
     script = tmp_path / "fake-agent.py"
     script.write_text(
@@ -155,6 +177,7 @@ def test_generic_worker_runs_fake_cli(tmp_path):
 command = "python3"
 prompt_mode = "positional"
 common_args = ["{script.as_posix()}"]
+readonly_args = ["--dry-run"]
 output_format = "text"
 """,
     )
@@ -251,6 +274,7 @@ def test_generic_worker_marks_text_fallback_schema_invalid(tmp_path):
 command = "python3"
 prompt_mode = "positional"
 common_args = ["{script.as_posix()}"]
+readonly_args = ["--readonly"]
 output_format = "text"
 """,
     )
@@ -270,6 +294,66 @@ output_format = "text"
     assert any(event == "worker.schema_invalid" for event, _ in events)
 
 
+def test_delegate_task_rejects_unverified_readonly_harness(tmp_path):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    with pytest.raises(PolicyError, match="verified read-only"):
+        service.delegate_task(
+            {
+                "objective": "review README",
+                "workspace": str(tmp_path),
+                "kind": "explore",
+                "harness": "gemini",
+            }
+        )
+
+
+def test_delegate_task_allows_execute_without_readonly_args(tmp_path):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    queued = service.delegate_task(
+        {
+            "objective": "apply a fix",
+            "workspace": str(tmp_path),
+            "kind": "execute",
+            "harness": "gemini",
+        }
+    )
+    # Write tasks wait for approval under the default auto_readonly mode.
+    assert queued["status"] == "awaiting_approval"
+
+
+def test_readonly_verified_opt_in_allows_explore(tmp_path):
+    cfg = make_config(
+        tmp_path,
+        """
+[agents.gemini]
+readonly_verified = true
+""",
+    )
+    assert cfg.agent_profiles["gemini"].supports_readonly()
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    queued = service.delegate_task(
+        {
+            "objective": "review README",
+            "workspace": str(tmp_path),
+            "kind": "explore",
+            "harness": "gemini",
+        }
+    )
+    assert queued["status"] == "queued"
+
+
+def test_worker_refuses_unverified_readonly_mode(tmp_path):
+    cfg = make_config(tmp_path)
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["gemini"])
+    with pytest.raises(RuntimeError, match="verified read-only"):
+        worker._mode_args(make_spec(sandbox="read-only", kind="explore", harness="gemini"))
+
+
 def test_doctor_lists_harnesses(tmp_path):
     cfg = make_config(tmp_path)
     store = TaskStore(cfg.db_path)
@@ -277,3 +361,6 @@ def test_doctor_lists_harnesses(tmp_path):
     doctor = service.doctor()
     names = {row["name"] for row in doctor["harnesses"]}
     assert {"codex", "zcode", "claude", "cursor", "gemini"}.issubset(names)
+    by_name = {row["name"]: row for row in doctor["harnesses"]}
+    assert by_name["claude"]["supports_readonly"] is True
+    assert by_name["gemini"]["supports_readonly"] is False

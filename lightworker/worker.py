@@ -1248,6 +1248,13 @@ class GenericCliWorker:
 
     def _mode_args(self, spec: TaskSpec) -> tuple[str, ...]:
         write = spec.sandbox == "workspace-write" and spec.kind == "execute"
+        if not write and not self.profile.supports_readonly():
+            raise RuntimeError(
+                f"Harness {self.profile.name!r} has no verified read-only restriction "
+                f"(empty readonly_args and readonly_verified=false); refuse {spec.kind} "
+                "tasks against the source workspace. Set readonly_args to CLI flags that "
+                "deny writes, or use kind=execute with an isolated worktree."
+            )
         args = list(self.profile.write_args if write else self.profile.readonly_args)
         if write and self.profile.allow_auto_permissions and self.profile.auto_permission_args:
             args.extend(self.profile.auto_permission_args)

@@ -45,8 +45,17 @@ codex_sandbox_network_access = false
 
 # Optional overrides / custom agent CLIs. Keep these tables after all [runner]
 # keys so uncommenting them does not steal later runner settings. Built-ins
-# ship ready-to-use; set allow_auto_permissions = true only for disposable
-# worktrees when you accept that CLI's bypass flags (never enabled by default).
+# ship ready-to-use.
+#
+# A git worktree is NOT a sandbox: auto-permission flags (--yolo, --force,
+# --dangerously-skip-permissions, …) can still run shell commands that write
+# outside the worktree, and env_prefixes may expose provider tokens (e.g.
+# GH_*/GITHUB_* for copilot). Only enable allow_auto_permissions inside a
+# container or disposable machine — never by default.
+#
+# Explore/review tasks fail closed unless the profile has non-empty
+# readonly_args (preferred) or an explicit readonly_verified = true opt-in
+# that accepts prompt-only / default CLI permissions.
 # [agents.claude]
 # allow_auto_permissions = false
 # [agents.mybot]
@@ -55,6 +64,7 @@ codex_sandbox_network_access = false
 # prompt_flag = "--ask"
 # readonly_args = ["--plan"]
 # write_args = ["--edit"]
+# # readonly_verified = false
 # output_format = "text"
 # gatewayless = true
 
