@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/ncepuee/LightWorker/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ncepuee/LightWorker/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/ncepuee/LightWorker/releases/latest"><img alt="Release v0.8.0" src="https://img.shields.io/badge/Release-v0.8.0-31D0AA"></a>
+  <a href="https://github.com/ncepuee/LightWorker/releases/latest"><img alt="Release v0.9.0" src="https://img.shields.io/badge/Release-v0.9.0-31D0AA"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-31D0AA.svg"></a>
 </p>
@@ -33,7 +33,7 @@
 
 LightWorker is a lightweight, local-first multi-agent task runner with no third-party Python runtime dependencies. It provides specialized worker harnesses for OpenAI Codex and ZCode / GLM CLI, plus a declarative profile layer for other headless agent CLIs (Claude Code, Cursor, Gemini, OpenCode, Aider, Goose, and more). Read-only tasks are only routed to CLIs whose `readonly_args` enforce read-only mode (`claude`, `cursor`, `opencode`, `aider`, `pi`, `codex-cli`); others need an explicit `allow_unenforced_readonly = true`. It persists the task DAG in SQLite, and uses an isolated Git worktree for write tasks.
 
-> **Current release:** `v0.8.0` makes task state trustworthy: every task persists its real backend session id (codex thread / ZCode sessionId), restart reconciliation probes pid liveness instead of blanket-orphaning, and a reaper clears tasks whose worker process died without reporting — no more stuck "running" rows. It also passes `ZCODE_*` runtime hints through to the ZCode CLI, restoring compatibility with ZCode 0.17+. It retains dual harness support (`CodexWorker` + `ZCodeWorker`) and the Codex-native subagent bridge introduced in v0.6.0. By default, LightWorker listens only on the local loopback address and does not automatically commit, merge, push, or publish; write tasks require approval and run in an isolated Git worktree. See [CODEX_NATIVE_BRIDGE.md](docs/CODEX_NATIVE_BRIDGE.md) and [README_CN.md](README_CN.md).
+> **Current release:** `v0.9.0` takes LightWorker beyond Codex and ZCode. A declarative profile layer (`GenericCliWorker`) runs tasks on popular headless agent CLIs — Claude Code, Cursor, Gemini, OpenCode, Aider, Goose, Copilot and more — and one-click orchestration templates (Magentic, Google ADK graph, maker–checker, debate, blackboard, …) are available from the CLI, MCP, API and a new Web Console patterns page. Read-only tasks only run on CLIs whose flags enforce read-only mode, and permission-bypass flags stay off unless a profile opts in. It retains dual harness support (`CodexWorker` + `ZCodeWorker`), the trustworthy task state from v0.8.0, and the Codex-native subagent bridge introduced in v0.6.0. By default, LightWorker listens only on the local loopback address and does not automatically commit, merge, push, or publish; write tasks require approval and run in an isolated Git worktree. See [CODEX_NATIVE_BRIDGE.md](docs/CODEX_NATIVE_BRIDGE.md), the [project wiki](docs/wiki/Home.md) and [README_CN.md](README_CN.md).
 
 ## Core Capabilities
 
@@ -79,18 +79,18 @@ The local development verification environment is Python 3.13, Git 2.51, Codex C
 
 ## Installation
 
-Install the CI-verified universal wheel directly from the v0.8.0 GitHub release:
+Install the CI-verified universal wheel directly from the v0.9.0 GitHub release:
 
 ```bash
-python -m pip install https://github.com/ncepuee/LightWorker/releases/download/v0.8.0/lightworker-0.8.0-py3-none-any.whl
+python -m pip install https://github.com/ncepuee/LightWorker/releases/download/v0.9.0/lightworker-0.9.0-py3-none-any.whl
 lightworker init
 lightworker doctor
 ```
 
-SHA-256 checksums for release assets are listed in [`SHA256SUMS-v0.8.0.txt`](SHA256SUMS-v0.8.0.txt). When developing or auditing the source, you can install from a pinned tag:
+SHA-256 checksums for release assets are listed in [`SHA256SUMS-v0.9.0.txt`](SHA256SUMS-v0.9.0.txt). When developing or auditing the source, you can install from a pinned tag:
 
 ```bash
-git clone --branch v0.8.0 --depth 1 https://github.com/ncepuee/LightWorker.git
+git clone --branch v0.9.0 --depth 1 https://github.com/ncepuee/LightWorker.git
 cd LightWorker
 python -m pip install -e .
 ```
@@ -153,7 +153,7 @@ lightworker template run google_adk_graph `
   "Probe architecture, runtime failures, and tests for the login 500s, then synthesize."
 ```
 
-Example default routing in v0.8.0:
+Example default routing in v0.9.0:
 
 | Task type | Default model |
 |---|---|
