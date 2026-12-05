@@ -76,7 +76,10 @@ const I18N = {
     'gw.needGateway': '至少一个网关连接成功才能委派 Codex 任务',
     'gw.needHarness': '需要 Codex（网关在线）或 ZCode 可用，才能委派任务',
     'gw.needZcode': 'ZCode CLI 不可用，无法提交 ZCode 任务',
-    'gw.needCodexForTask': 'Codex 或网关不可用，无法提交 Codex 任务', 'protocol.native': 'Native Responses', 'protocol.translated': 'Responses → Chat 转译',
+    'gw.needCodexForTask': 'Codex 或网关不可用，无法提交 Codex 任务',
+    'gw.needAgent': '所选 Agent CLI 不可用',
+    'sys.agents': 'Agent CLI 执行端',
+    'protocol.native': 'Native Responses', 'protocol.translated': 'Responses → Chat 转译',
     'opt.autoRoute': '按 Profile / 自动路由', 'opt.noProfile': '不指定 Profile', 'opt.autoGateway': '按模型自动选择（推荐）', 'opt.notRoutable': ' · 当前不可路由',
     'palette.ph': '搜索任务或命令…', 'palette.actions': '命令', 'palette.tasks': '任务', 'palette.noResult': '没有匹配的结果', 'palette.newTask': '新建任务', 'palette.goto': '跳转到{view}',
     'toast.refreshed': '任务状态已刷新', 'toast.needObjective': '请填写目标和工作区', 'toast.orchQueued': '规划任务已入队：{id}',
@@ -155,7 +158,10 @@ const I18N = {
     'gw.needGateway': 'At least one gateway must be connected to delegate Codex tasks',
     'gw.needHarness': 'Either Codex (with a gateway online) or ZCode must be available to delegate tasks',
     'gw.needZcode': 'ZCode CLI is unavailable; cannot submit ZCode tasks',
-    'gw.needCodexForTask': 'Codex or gateway unavailable; cannot submit Codex tasks', 'protocol.native': 'Native Responses', 'protocol.translated': 'Responses → Chat translated',
+    'gw.needCodexForTask': 'Codex or gateway unavailable; cannot submit Codex tasks',
+    'gw.needAgent': 'Selected agent CLI is unavailable',
+    'sys.agents': 'Agent CLI harnesses',
+    'protocol.native': 'Native Responses', 'protocol.translated': 'Responses → Chat translated',
     'opt.autoRoute': 'By Profile / auto route', 'opt.noProfile': 'No profile', 'opt.autoGateway': 'Auto by model (recommended)', 'opt.notRoutable': ' · not routable',
     'palette.ph': 'Search tasks or commands…', 'palette.actions': 'Commands', 'palette.tasks': 'Tasks', 'palette.noResult': 'No matches', 'palette.newTask': 'New task', 'palette.goto': 'Go to {view}',
     'toast.refreshed': 'Task state refreshed', 'toast.needObjective': 'Please fill in objective and workspace', 'toast.orchQueued': 'Plan task queued: {id}',
@@ -303,6 +309,17 @@ function updateMetrics() {
 function gwOk(g) { return Boolean(g && g.enabled && g.api_reachable && g.credential_configured); }
 function codexOk() { return Boolean(state.doctor?.codex_path) && (state.doctor?.gateways || []).some((g) => gwOk(g)); }
 function zcodeOk() { return Boolean(state.doctor?.zcode_available); }
+function harnessRows() { return state.doctor?.harnesses || []; }
+function harnessInfo(name) { return harnessRows().find((item) => item.name === name) || null; }
+function harnessAvailable(name) {
+  if (name === 'codex') return codexOk();
+  if (name === 'zcode') return zcodeOk();
+  const row = harnessInfo(name);
+  return Boolean(row && row.enabled && row.available);
+}
+function anyHarnessOk() {
+  return harnessRows().some((row) => harnessAvailable(row.name)) || codexOk() || zcodeOk();
+}
 function updateHealth() {
   const gateways = state.doctor?.gateways || [];
   for (const [mini, name, label] of [['#gw-mini-opencodex', 'opencodex', 'OpenCodex'], ['#gw-mini-cliproxyapi', 'cliproxyapi', 'CLIProxyAPI']]) {
@@ -319,7 +336,7 @@ function updateHealth() {
   schedulerCard.classList.toggle('is-active', active);
   $('#scheduler-role').textContent = active ? t('health.schedulerActive') : t('health.schedulerIdle');
   $('#scheduler-sync').textContent = state.lastSync ? `${t('top.refresh')} · ${relTime(state.lastSync)}` : t('top.waiting');
-  const canDelegate = codexOk() || zcodeOk();
+  const canDelegate = anyHarnessOk();
   const newBtn = $('#new-task-button');
   newBtn.disabled = !canDelegate;
   newBtn.title = canDelegate ? '' : t('gw.needHarness');
@@ -520,6 +537,10 @@ function renderSystem() {
     def(t('sys.codex'), d.codex_path ? `${escapeHtml(d.codex_version || '')}<br><span class="mono">${escapeHtml(d.codex_path)}</span>` : `<span class="bool-bad">${t('sys.no')}</span>`) +
     def(t('sys.zcode'), d.zcode_available ? `${t('sys.yes')}<br><span class="mono">${escapeHtml(d.zcode_path || '')}</span>` : `<span class="bool-bad">${t('sys.no')}</span>`) +
     def(t('sys.defaultHarness'), escapeHtml(d.worker_harness || '—')) +
+    def(t('sys.agents'), (d.harnesses || []).filter((row) => row.enabled !== false).map((row) => {
+      const mark = row.available ? t('sys.yes') : t('sys.no');
+      return `<span class="mono">${escapeHtml(row.name)}</span> · ${mark}`;
+    }).join('<br>') || '—') +
     def(t('sys.zcodeProvider'), zcodeProviderCell(d.zcode_provider)) +
     def(t('sys.home'), escapeHtml(d.home || '—'), true) +
     def(t('sys.database'), escapeHtml(d.database || '—'), true) +
@@ -618,6 +639,26 @@ function populateSelects() {
     }).join('');
     select.value = gateways.some((g) => g.name === previous) ? previous : '';
   }
+  const harnessSelect = $('#single-harness');
+  if (harnessSelect) {
+    const previous = harnessSelect.value || d?.worker_harness || 'codex';
+    const rows = (d?.harnesses || []).filter((row) => row.enabled !== false);
+    const options = rows.length
+      ? rows
+      : [
+          { name: 'codex', description: 'Codex', available: codexOk() },
+          { name: 'zcode', description: 'ZCode', available: zcodeOk() },
+        ];
+    harnessSelect.innerHTML = options.map((row) => {
+      const mark = row.available ? '' : ' · unavailable';
+      const label = row.description ? `${row.name} · ${row.description}${mark}` : `${row.name}${mark}`;
+      return `<option value="${escapeHtml(row.name)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    harnessSelect.value = options.some((row) => row.name === previous)
+      ? previous
+      : (options[0]?.name || 'codex');
+  }
+  syncHarnessFields();
 }
 
 /* ================= drawer ================= */
@@ -763,10 +804,17 @@ async function submitSingle() {
     context_pack: $('#single-context-pack').value || null,
   };
   if (!payload.objective || !payload.workspace) return toast(t('toast.needObjective'), true);
-  if (payload.harness === 'zcode') {
-    if (payload.gateway) payload.gateway = null;
-    if (!zcodeOk()) return toast(t('gw.needZcode'), true);
-  } else if (!codexOk()) return toast(t('gw.needCodexForTask'), true);
+  const info = harnessInfo(payload.harness);
+  const gatewayless = payload.harness === 'zcode' || Boolean(info?.gatewayless);
+  if (gatewayless && payload.gateway) payload.gateway = null;
+  if (!harnessAvailable(payload.harness)) {
+    return toast(
+      payload.harness === 'zcode' ? t('gw.needZcode')
+        : payload.harness === 'codex' ? t('gw.needCodexForTask')
+          : t('gw.needAgent'),
+      true,
+    );
+  }
   try {
     const result = await api('/api/tasks', { method: 'POST', body: JSON.stringify(payload) });
     $('#task-dialog').close();
@@ -838,19 +886,25 @@ $$('.dtab').forEach((button) => button.addEventListener('click', () => {
 }));
 $('#search-input').addEventListener('input', (event) => { state.search = event.target.value; renderTasks(); });
 function syncHarnessFields() {
-  const zcode = $('#single-harness').value === 'zcode';
+  const harness = $('#single-harness')?.value || 'codex';
+  const info = harnessInfo(harness);
+  const gatewayless = harness === 'zcode' || Boolean(info?.gatewayless);
   const nativeOption = $('#single-channel').querySelector('option[value="native_subagent"]');
-  if (zcode) {
+  if (gatewayless) {
     $('#single-channel').value = 'lightworker_worker';
-    nativeOption.disabled = true;
-  } else {
+    if (nativeOption) nativeOption.disabled = true;
+  } else if (nativeOption) {
     nativeOption.disabled = false;
   }
-  $('#single-gateway').disabled = zcode;
+  $('#single-gateway').disabled = gatewayless;
   const submit = $('#submit-single');
-  const ok = zcode ? zcodeOk() : codexOk();
+  const ok = harnessAvailable(harness);
   submit.disabled = !ok;
-  submit.title = ok ? '' : t(zcode ? 'gw.needZcode' : 'gw.needCodexForTask');
+  submit.title = ok ? '' : (
+    harness === 'zcode' ? t('gw.needZcode')
+      : harness === 'codex' ? t('gw.needCodexForTask')
+        : t('gw.needAgent')
+  );
 }
 $('#single-harness').addEventListener('change', syncHarnessFields);
 $('#single-channel').addEventListener('change', () => {

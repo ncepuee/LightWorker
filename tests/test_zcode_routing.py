@@ -118,7 +118,7 @@ def test_delegate_batch_unknown_harness_rejected(tmp_path: Path) -> None:
     service, _store, _ = make_service(tmp_path)
     with pytest.raises(PolicyError, match="Unknown harness"):
         service.delegate_batch([
-            {"id": "bad", "kind": "explore", "harness": "claude", "objective": "x", "workspace": str(tmp_path)},
+            {"id": "bad", "kind": "explore", "harness": "not-a-real-cli", "objective": "x", "workspace": str(tmp_path)},
         ])
 
 
@@ -249,7 +249,7 @@ def test_expand_plan_rejects_unknown_child_harness(tmp_path: Path) -> None:
     planner_spec = TaskSpec(objective="plan", workspace=str(tmp_path), kind="plan", model="gpt-5.6-sol")
     planner_id = store.create_task(planner_spec)
     with pytest.raises(PolicyError, match="unknown harness"):
-        scheduler._expand_plan(planner_id, planner_spec, plan_payload("claude"))
+        scheduler._expand_plan(planner_id, planner_spec, plan_payload("not-a-real-cli"))
 
 
 def test_expand_plan_rejects_zcode_native_subagent_child(tmp_path: Path) -> None:
@@ -271,10 +271,13 @@ def test_expand_plan_rejects_zcode_native_subagent_child(tmp_path: Path) -> None
 # ---------------------------------------------------------------------------
 
 
-def test_plan_schema_declares_harness_enum() -> None:
+def test_plan_schema_accepts_extensible_harness_names() -> None:
     schema = json.loads((REPO_ROOT / "lightworker" / "schemas" / "plan.schema.json").read_text(encoding="utf-8"))
     harness = schema["properties"]["tasks"]["items"]["properties"]["harness"]
-    assert sorted(harness["enum"]) == sorted(KNOWN_HARNESSES)
+    assert "enum" not in harness
+    assert harness["type"] == "string"
+    assert "claude" in KNOWN_HARNESSES
+    assert "cursor" in KNOWN_HARNESSES
 
 
 def test_config_example_toml_parses_with_windows_paths() -> None:

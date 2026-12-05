@@ -12,9 +12,10 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from .agent_profiles import AgentProfile, is_gatewayless_harness
 from .cache import PROMPT_PROTOCOL_VERSION
 from .config import Config, GatewayConfig, resolve_executable
-from .models import KNOWN_HARNESSES, RunResult, TaskSpec
+from .models import RunResult, TaskSpec
 
 
 EventCallback = Callable[[str, dict[str, Any]], None]
@@ -1139,23 +1140,347 @@ def _zcode_environment(cfg: Config) -> dict[str, str]:
     CLI ZCode Built-in Provider Config" without them. They carry paths and
     build metadata, never credentials.
     """
+    return _native_cli_environment(cfg, prefixes=("ZCODE_",))
+
+
+def _native_cli_environment(cfg: Config, prefixes: tuple[str, ...] = ()) -> dict[str, str]:
+    """Least-privilege env for gateway-less CLIs, with optional prefix passthrough."""
     allowed = {*_SAFE_WORKER_ENV, *(value.upper() for value in cfg.worker_env_allowlist)}
+    normalized_prefixes = tuple(prefix.upper() for prefix in prefixes if prefix)
     environment = {
         key: value
         for key, value in os.environ.items()
-        if key.upper() in allowed or key.upper().startswith("ZCODE_")
+        if key.upper() in allowed
+        or any(key.upper().startswith(prefix) for prefix in normalized_prefixes)
     }
     environment.update({
         "PYTHONUTF8": "1",
         "PYTHONIOENCODING": "utf-8",
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
         "NO_COLOR": "1",
     })
     return environment
 
 
+def _extract_generic_result_text(
+    stdout_text: str,
+    output_format: str,
+    last_json_text: str | None = None,
+) -> tuple[str, str | None]:
+    """Return (raw_result_text, session_id) from generic CLI output."""
+    session_id: str | None = None
+    if output_format == "json_ndjson":
+        last_message: str | None = None
+        for line in stdout_text.splitlines():
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            if session_id is None:
+                session_id = extract_session_id(event)
+            item = event.get("item")
+            if isinstance(item, dict) and item.get("type") == "agent_message" and item.get("text"):
+                last_message = str(item["text"])
+            if event.get("type") == "result" and isinstance(event.get("result"), str):
+                last_message = str(event["result"])
+        return last_message or last_json_text or stdout_text.strip(), session_id
+
+    document = _parse_zcode_document(stdout_text)
+    if document is not None:
+        if session_id is None:
+            for key in ("session_id", "sessionId", "thread_id", "conversation_id"):
+                value = document.get(key)
+                if isinstance(value, str) and value.strip():
+                    session_id = value.strip()
+                    break
+            if session_id is None:
+                session_id = extract_session_id(document)
+        for key in ("result", "response", "message", "text", "content", "output"):
+            value = document.get(key)
+            if isinstance(value, str) and value.strip():
+                return value, session_id
+        # Claude-style nested result payloads.
+        nested = document.get("data")
+        if isinstance(nested, dict):
+            for key in ("result", "response", "text"):
+                value = nested.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value, session_id
+        return json.dumps(document, ensure_ascii=False), session_id
+    return (last_json_text or stdout_text).strip(), session_id
+
+
+class GenericCliWorker:
+    """Run a task through a configured third-party agent CLI profile."""
+
+    def __init__(self, cfg: Config, profile: AgentProfile):
+        self.cfg = cfg
+        self.profile = profile
+
+    def available(self) -> bool:
+        return self._command_prefix() is not None
+
+    def _command_prefix(self) -> list[str] | None:
+        candidates = (self.profile.command, *self.profile.command_fallbacks)
+        for candidate in candidates:
+            executable = resolve_executable(candidate)
+            if executable:
+                return [executable]
+        return None
+
+    def _mode_args(self, spec: TaskSpec) -> tuple[str, ...]:
+        write = spec.sandbox == "workspace-write" and spec.kind == "execute"
+        args = list(self.profile.write_args if write else self.profile.readonly_args)
+        if write and self.profile.allow_auto_permissions and self.profile.auto_permission_args:
+            args.extend(self.profile.auto_permission_args)
+        return tuple(args)
+
+    def _build_args(self, spec: TaskSpec, cwd: str, prompt: str) -> tuple[list[str], str | None]:
+        """Return (argv, stdin_text). stdin_text is set when prompt goes on stdin."""
+        prefix = self._command_prefix()
+        if not prefix:
+            raise FileNotFoundError(self.profile.command)
+        args = [*prefix, *self.profile.common_args, *self._mode_args(spec)]
+        if self.profile.cwd_flag:
+            args.extend([self.profile.cwd_flag, cwd])
+        model = spec.upstream_model or spec.model
+        if self.profile.model_flag and model and not str(model).endswith("-managed"):
+            args.extend([self.profile.model_flag, str(model)])
+        stdin_text: str | None = None
+        if self.profile.prompt_mode == "stdin":
+            args.append("-")
+            stdin_text = prompt
+        elif self.profile.prompt_mode == "flag":
+            assert self.profile.prompt_flag
+            args.extend([self.profile.prompt_flag, prompt])
+        else:
+            args.append(prompt)
+        return args, stdin_text
+
+    def run(
+        self,
+        task_id: str,
+        spec: TaskSpec,
+        cwd: str | Path,
+        on_event: EventCallback,
+        on_pid: PidCallback,
+        is_cancelled: CancelCheck,
+    ) -> RunResult:
+        resolved_cwd = str(Path(cwd).resolve())
+        result_path = self.cfg.results_dir / f"{task_id}.json"
+        raw_path = self.cfg.results_dir / f"{task_id}.raw.txt" if self.cfg.retain_redacted_raw_results else None
+        self.cfg.results_dir.mkdir(parents=True, exist_ok=True)
+        schema_name = "plan.schema.json" if spec.kind == "plan" else "result.schema.json"
+        schema_path = self.cfg.schemas_dir / schema_name
+        output_schema_text = None
+        if schema_path.exists():
+            try:
+                output_schema_text = json.dumps(
+                    json.loads(schema_path.read_text(encoding="utf-8")),
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            except (OSError, json.JSONDecodeError):
+                output_schema_text = None
+        prompt = build_prompt(
+            spec,
+            execution_workspace=resolved_cwd,
+            output_schema_text=output_schema_text,
+        )
+        metadata = prompt_metadata(spec, prompt, schema_path)
+        try:
+            args, stdin_text = self._build_args(spec, resolved_cwd, prompt)
+        except FileNotFoundError:
+            return RunResult(
+                status="failed",
+                error=f"Agent command not found for harness {self.profile.name!r}: {self.profile.command}",
+            )
+        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+        environment = _native_cli_environment(self.cfg, prefixes=self.profile.env_prefixes)
+        kwargs: dict[str, Any] = {
+            "cwd": resolved_cwd,
+            "stdin": subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+            "bufsize": 1,
+            "creationflags": creationflags,
+            "env": environment,
+        }
+        if os.name != "nt":
+            kwargs["start_new_session"] = True
+        try:
+            process = subprocess.Popen(args, **kwargs)
+        except OSError as exc:
+            return RunResult(status="failed", error=f"Failed to launch {self.profile.name}: {exc}")
+
+        def emit(event_type: str, payload: dict[str, Any]) -> None:
+            try:
+                on_event(event_type, payload)
+            except BaseException:
+                _terminate_process_tree(process)
+                raise
+
+        try:
+            on_pid(process.pid)
+            emit("worker.prompt", {**metadata, "harness": self.profile.name, "command": args[0]})
+            if stdin_text is not None:
+                assert process.stdin is not None
+                process.stdin.write(stdin_text)
+                process.stdin.close()
+        except BaseException:
+            _terminate_process_tree(process)
+            raise
+
+        output: queue.Queue[tuple[str, str]] = queue.Queue()
+        threads = [
+            threading.Thread(target=_reader, args=(process.stdout, "stdout", output), daemon=True),
+            threading.Thread(target=_reader, args=(process.stderr, "stderr", output), daemon=True),
+        ]
+        for thread in threads:
+            thread.start()
+        started = time.monotonic()
+        stdout_lines: list[str] = []
+        last_json_text: str | None = None
+        session_id: str | None = None
+        cancelled = False
+        timed_out = False
+        while process.poll() is None or any(thread.is_alive() for thread in threads) or not output.empty():
+            if is_cancelled() and process.poll() is None:
+                cancelled = True
+                _terminate_process_tree(process)
+            if time.monotonic() - started > spec.timeout_seconds and process.poll() is None:
+                timed_out = True
+                _terminate_process_tree(process)
+            try:
+                source, line = output.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if not line:
+                continue
+            if source == "stdout":
+                stdout_lines.append(line)
+                try:
+                    event = redact_value(json.loads(line))
+                except json.JSONDecodeError:
+                    emit("worker.stdout", {"text": redact_text(line)})
+                    continue
+                if isinstance(event, dict):
+                    event_type = str(event.get("type", "worker.event"))
+                    emit(event_type, event)
+                    if session_id is None:
+                        session_id = extract_session_id(event)
+                    if isinstance(event.get("result"), str):
+                        last_json_text = str(event["result"])
+                    item = event.get("item")
+                    if isinstance(item, dict) and item.get("type") == "agent_message" and item.get("text"):
+                        last_json_text = str(item["text"])
+                else:
+                    emit("worker.stdout", {"text": redact_text(line)})
+            else:
+                emit("worker.stderr", {"text": redact_text(line)})
+        exit_code = process.wait()
+        stdout_text = "\n".join(stdout_lines)
+        raw, parsed_session = _extract_generic_result_text(
+            stdout_text,
+            self.profile.output_format,
+            last_json_text=last_json_text,
+        )
+        if session_id is None:
+            session_id = parsed_session
+        safe_raw = redact_text(raw)
+        if raw_path:
+            raw_path.write_text(safe_raw, encoding="utf-8")
+        raw_reference = str(raw_path) if raw_path else None
+        emit("worker.schema_raw_saved" if raw_path else "worker.schema_raw_discarded", {
+            "path": raw_reference,
+            "bytes": len(safe_raw.encode("utf-8")),
+            "sha256": sha256_text(safe_raw),
+            "redacted": True,
+            "retained": bool(raw_path),
+            "harness": self.profile.name,
+        })
+        if cancelled:
+            return RunResult(status="cancelled", error="Task was cancelled", exit_code=exit_code, result_path=raw_reference, session_id=session_id)
+        if timed_out:
+            return RunResult(status="failed", error="Task timed out", exit_code=exit_code, result_path=raw_reference, session_id=session_id)
+        if exit_code != 0:
+            return RunResult(
+                status="failed",
+                error=f"{self.profile.name} exited with code {exit_code}",
+                exit_code=exit_code,
+                result_path=raw_reference,
+                session_id=session_id,
+            )
+        result = parse_json_candidate(raw)
+        if result is None:
+            if spec.kind != "plan" and raw.strip():
+                result = {
+                    "status": "failed",
+                    "summary": safe_raw.strip() if raw_path else "Worker returned text instead of the required JSON schema",
+                    "evidence": [],
+                    "changed_files": [],
+                    "tests": [],
+                    "risks": ["Worker returned text instead of the required JSON schema"],
+                    "followups": ["Use an independent reviewer when structured evidence is required"],
+                }
+            else:
+                return RunResult(
+                    status="failed",
+                    error=f"{self.profile.name} produced no parsable result",
+                    exit_code=exit_code,
+                    result_path=raw_reference,
+                    session_id=session_id,
+                )
+        if spec.kind == "plan":
+            result = redact_value(result)
+            result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            emit("worker.schema_validated", {"schema_status": "valid", "kind": "plan", "harness": self.profile.name})
+            return RunResult(status="completed", result=result, exit_code=exit_code, result_path=str(result_path), session_id=session_id)
+        result = normalize_worker_result(result)
+        result["raw_result_path"] = raw_reference
+        result["harness"] = self.profile.name
+        result["route_verification"] = "unverified"
+        result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        schema_status = str(result["schema_status"])
+        emit(
+            "worker.schema_normalized" if schema_status == "normalized" else (
+                "worker.schema_validated" if schema_status == "valid" else "worker.schema_invalid"
+            ),
+            {"schema_status": schema_status, "schema_valid": bool(result["schema_valid"]), "harness": self.profile.name},
+        )
+        return RunResult(
+            status="completed",
+            result=result,
+            exit_code=exit_code,
+            result_path=str(result_path),
+            session_id=session_id,
+        )
+
+
 def build_worker(cfg: Config, spec: TaskSpec):
     """Return the worker harness for ``spec`` (codex by default)."""
-    harness = spec.harness if spec.harness in KNOWN_HARNESSES else cfg.worker_harness
+    known = cfg.known_harnesses()
+    harness = spec.harness if spec.harness in known else cfg.worker_harness
     if harness == "zcode":
         return ZCodeWorker(cfg)
-    return CodexWorker(cfg)
+    if harness == "codex":
+        return CodexWorker(cfg)
+    profile = cfg.agent_profiles.get(harness)
+    if profile is None or not profile.enabled:
+        return CodexWorker(cfg)
+    return GenericCliWorker(cfg, profile)
+
+
+def harness_uses_gateway(cfg: Config, harness: str) -> bool:
+    """Whether task routing should resolve an OpenAI-compatible gateway."""
+    return not is_gatewayless_harness(harness, cfg.agent_profiles)
+

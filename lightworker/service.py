@@ -14,11 +14,11 @@ from urllib.request import ProxyHandler, Request, build_opener
 from .approval import stamp_approval, verify_approval
 from .cache import configure_task_cache
 from .config import Config, resolve_executable
-from .models import KNOWN_HARNESSES, TaskSpec, public_task
+from .models import TaskSpec, public_task
 from .policy import PolicyError, topological_order, validate_plan, validate_task
 from .scheduler import Scheduler
 from .store import TaskStore
-from .worker import ZCodeWorker
+from .worker import CodexWorker, GenericCliWorker, ZCodeWorker
 
 
 class LightWorkerService:
@@ -26,6 +26,40 @@ class LightWorkerService:
         self.cfg = cfg
         self.store = store
         self.scheduler = scheduler
+
+    def _validate_harness_choice(self, harness: str) -> None:
+        allowed = self.cfg.known_harnesses()
+        if harness not in allowed:
+            raise PolicyError(f"Unknown harness: {harness}")
+
+    def _harness_doctor(self) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = [
+            {
+                "name": "codex",
+                "command": self.cfg.codex_command,
+                "description": "OpenAI Codex CLI with LightWorker gateway injection",
+                "gatewayless": False,
+                "specialized": True,
+                "enabled": True,
+                "available": CodexWorker(self.cfg).available(),
+            },
+            {
+                "name": "zcode",
+                "command": self.cfg.zcode_command,
+                "description": "ZCode / GLM native CLI",
+                "gatewayless": True,
+                "specialized": True,
+                "enabled": True,
+                "available": ZCodeWorker(self.cfg).available(),
+            },
+        ]
+        for name in sorted(self.cfg.agent_profiles):
+            profile = self.cfg.agent_profiles[name]
+            worker = GenericCliWorker(self.cfg, profile)
+            rows.append({
+                **profile.to_public_dict(available=worker.available() if profile.enabled else False),
+            })
+        return rows
 
     @staticmethod
     def _zcode_provider_status() -> dict[str, Any] | None:
@@ -239,16 +273,17 @@ class LightWorkerService:
             raise PolicyError("Plan tasks must be created through orchestrate")
         mode = str(data.get("mode", "auto_readonly"))
         harness = str(data.get("harness") or self.cfg.worker_harness or "codex")
-        if harness not in KNOWN_HARNESSES:
-            raise PolicyError(f"Unknown harness: {harness}")
+        self._validate_harness_choice(harness)
         profile = str(data["profile"]) if data.get("profile") else None
         requested_effort = str(data["reasoning_effort"]) if data.get("reasoning_effort") else None
         execution_channel = str(data.get("execution_channel", "lightworker_worker"))
-        if harness == "zcode" and execution_channel == "native_subagent":
+        if self.cfg.is_gatewayless_harness(harness) and execution_channel == "native_subagent":
             raise PolicyError("native_subagent channel requires the codex harness")
         requested_gateway = str(data["gateway"]) if data.get("gateway") else None
-        if harness == "zcode" and requested_gateway:
-            raise PolicyError("ZCode tasks manage their own provider; gateway routing does not apply")
+        if self.cfg.is_gatewayless_harness(harness) and requested_gateway:
+            raise PolicyError(
+                f"{harness} tasks manage their own provider; gateway routing does not apply"
+            )
         raw_capabilities = data.get("required_capabilities", [])
         if not isinstance(raw_capabilities, list):
             raise PolicyError("required_capabilities must be an array")
@@ -264,10 +299,12 @@ class LightWorkerService:
         )
         reasoning_effort = selected.reasoning_effort
         try:
-            if harness == "zcode":
-                # ZCode signs in with its own provider and plan; never touch
-                # gateway resolution or catalogs for it (they may be offline).
-                route = self.cfg.resolve_zcode_route(required_capabilities=required_capabilities)
+            if self.cfg.is_gatewayless_harness(harness):
+                # Native CLIs sign in with their own provider/plan; never touch
+                # gateway resolution or catalogs for them (they may be offline).
+                route = self.cfg.resolve_native_cli_route(
+                    harness, required_capabilities=required_capabilities
+                )
             else:
                 route = self.cfg.resolve_route(
                     reasoning_effort,
@@ -302,7 +339,7 @@ class LightWorkerService:
             requested_model=str(data["model"]) if data.get("model") else None,
             requested_gateway=requested_gateway,
             requested_reasoning_effort=requested_effort,
-            gateway=route.gateway if harness != "zcode" else None,
+            gateway=None if self.cfg.is_gatewayless_harness(harness) else route.gateway,
             upstream_model=route.upstream_model,
             response_mode=route.response_mode,
             fallback_gateway=route.fallback_gateway,
@@ -375,13 +412,14 @@ class LightWorkerService:
                 requested_gateway = str(payload["gateway"]) if payload.get("gateway") else None
                 kind = str(payload.get("kind", "explore"))
                 harness = str(payload.get("harness") or self.cfg.worker_harness or "codex")
-                if harness not in KNOWN_HARNESSES:
-                    raise PolicyError(f"Unknown harness: {harness}")
+                self._validate_harness_choice(harness)
                 execution_channel = str(payload.get("execution_channel", "lightworker_worker"))
-                if harness == "zcode" and execution_channel == "native_subagent":
+                if self.cfg.is_gatewayless_harness(harness) and execution_channel == "native_subagent":
                     raise PolicyError("native_subagent channel requires the codex harness")
-                if harness == "zcode" and requested_gateway:
-                    raise PolicyError("ZCode tasks manage their own provider; gateway routing does not apply")
+                if self.cfg.is_gatewayless_harness(harness) and requested_gateway:
+                    raise PolicyError(
+                        f"{harness} tasks manage their own provider; gateway routing does not apply"
+                    )
                 selected = self.cfg.resolve_profile(
                     profile,
                     kind=kind,
@@ -396,10 +434,10 @@ class LightWorkerService:
                 required_capabilities = [str(value) for value in raw_capabilities]
                 if execution_channel == "native_subagent" and "native_subagents" not in required_capabilities:
                     required_capabilities.append("native_subagents")
-                if harness == "zcode":
-                    # ZCode signs in with its own provider and plan; never
-                    # touch gateway resolution or catalogs for it.
-                    route = self.cfg.resolve_zcode_route(required_capabilities=required_capabilities)
+                if self.cfg.is_gatewayless_harness(harness):
+                    route = self.cfg.resolve_native_cli_route(
+                        harness, required_capabilities=required_capabilities
+                    )
                 else:
                     route = self.cfg.resolve_route(
                         reasoning_effort,
@@ -414,7 +452,7 @@ class LightWorkerService:
                     model=route.model, profile=selected.profile,
                     requested_model=str(payload["model"]) if payload.get("model") else None,
                     requested_gateway=requested_gateway, requested_reasoning_effort=requested_effort,
-                    gateway=route.gateway if harness != "zcode" else None,
+                    gateway=None if self.cfg.is_gatewayless_harness(harness) else route.gateway,
                     upstream_model=route.upstream_model,
                     response_mode=route.response_mode, fallback_gateway=route.fallback_gateway,
                     provider=route.provider, billing_class=route.billing_class,
@@ -887,6 +925,7 @@ class LightWorkerService:
             "codex_path": codex_path,
             "codex_version": version,
             "worker_harness": self.cfg.worker_harness,
+            "harnesses": self._harness_doctor(),
             "zcode_path": resolve_executable(self.cfg.zcode_command) if not self.cfg.zcode_cli_path else str(Path(self.cfg.zcode_cli_path).expanduser()),
             "zcode_available": ZCodeWorker(self.cfg).available(),
             "zcode_provider": self._zcode_provider_status(),

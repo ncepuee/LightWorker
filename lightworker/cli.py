@@ -66,8 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
     submit.add_argument("--gateway", help="Configured gateway name")
     submit.add_argument(
         "--harness",
-        choices=["codex", "zcode"],
-        help="Worker harness (defaults to [runner] worker_harness, currently codex)",
+        help="Worker harness: codex, zcode, or any configured agent profile "
+        "(claude, cursor, gemini, opencode, …); defaults to [runner] worker_harness",
     )
     submit.add_argument(
         "--execution-channel",

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0 - 2026-12-05
+
+### Added
+
+- **通用 Agent CLI Harness**：在保留 Codex / ZCode 深度集成的同时，通过声明式 `AgentProfile` 支持主流 headless agent CLI（`claude`、`cursor`、`gemini`、`opencode`、`aider`、`goose`、`amp`、`copilot`、`kimi`、`qwen`、`droid`、`antigravity`、`crush`、`pi`、`grok`、`continue`、`rovo` 等）。
+- `GenericCliWorker`：按 profile 组装 argv、映射只读/写权限参数、解析 text / JSON document / NDJSON 输出，并回写 `{harness}-managed` 路由审计字段。
+- `[agents.<name>]` 配置：可覆盖内置 profile，或注册自定义 CLI（command / prompt_mode / args / output_format / env_prefixes / allow_auto_permissions）。
+- doctor / Web Console：列出全部 harness 可用性；新建任务下拉框动态填充；gateway-less harness 自动禁用网关与 native_subagent。
+
+### Changed
+
+- `worker_harness` 与任务 `harness` 校验改为「专用 harness ∪ 已启用 agent profiles」，不再写死 `codex|zcode`。
+- gateway-less 路由从仅 ZCode 推广为 `resolve_native_cli_route()`；`plan.schema.json` / MCP 的 harness 字段改为可扩展字符串。
+- 默认仍拒绝危险 bypass；仅当 profile 显式 `allow_auto_permissions = true` 时，才附加各 CLI 的 auto-permission 参数。
+
 ## 0.8.0 - 2026-10-24
 
 ### Added

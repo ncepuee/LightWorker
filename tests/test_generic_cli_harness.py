@@ -1,0 +1,177 @@
+from pathlib import Path
+
+import pytest
+
+from lightworker.agent_profiles import BUILTIN_PROFILES, known_harnesses, merge_agent_profiles
+from lightworker.config import load_config
+from lightworker.models import TaskSpec
+from lightworker.policy import PolicyError
+from lightworker.service import LightWorkerService
+from lightworker.scheduler import Scheduler
+from lightworker.store import TaskStore
+from lightworker.worker import GenericCliWorker, build_worker
+
+
+def make_config(tmp_path: Path, text: str = "") -> object:
+    config_path = tmp_path / "config.toml"
+    if text:
+        config_path.write_text(text, encoding="utf-8")
+    return load_config(home=tmp_path, config_path=config_path)
+
+
+def make_spec(**overrides) -> TaskSpec:
+    defaults = {"objective": "inspect", "workspace": str(Path("."))}
+    defaults.update(overrides)
+    return TaskSpec(**defaults)
+
+
+def test_builtin_profiles_cover_popular_agent_clis():
+    expected = {
+        "claude",
+        "cursor",
+        "gemini",
+        "opencode",
+        "aider",
+        "goose",
+        "amp",
+        "copilot",
+        "kimi",
+        "qwen",
+        "droid",
+        "antigravity",
+        "crush",
+        "pi",
+        "grok",
+    }
+    assert expected.issubset(BUILTIN_PROFILES)
+    assert expected.issubset(known_harnesses())
+
+
+def test_custom_agent_profile_from_config(tmp_path):
+    cfg = make_config(
+        tmp_path,
+        """
+[agents.mybot]
+command = "mybot"
+prompt_mode = "flag"
+prompt_flag = "--ask"
+readonly_args = ["--plan"]
+write_args = ["--edit"]
+allow_auto_permissions = true
+auto_permission_args = ["--yes"]
+""",
+    )
+    assert "mybot" in cfg.known_harnesses()
+    profile = cfg.agent_profiles["mybot"]
+    assert profile.command == "mybot"
+    assert profile.prompt_flag == "--ask"
+    assert profile.allow_auto_permissions is True
+    worker = build_worker(cfg, make_spec(harness="mybot"))
+    assert isinstance(worker, GenericCliWorker)
+    assert worker.profile.name == "mybot"
+
+
+def test_generic_worker_builds_readonly_and_write_args(tmp_path):
+    cfg = make_config(tmp_path)
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["claude"])
+    readonly = worker._mode_args(make_spec(sandbox="read-only", kind="explore"))
+    write = worker._mode_args(make_spec(sandbox="workspace-write", kind="execute"))
+    assert readonly == ("--permission-mode", "plan")
+    assert write == ("--permission-mode", "acceptEdits")
+
+
+def test_generic_worker_auto_permissions_opt_in(tmp_path):
+    cfg = make_config(
+        tmp_path,
+        """
+[agents.claude]
+allow_auto_permissions = true
+""",
+    )
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["claude"])
+    write = worker._mode_args(make_spec(sandbox="workspace-write", kind="execute"))
+    assert "--dangerously-skip-permissions" in write
+
+
+def test_generic_worker_runs_fake_cli(tmp_path):
+    script = tmp_path / "fake-agent.py"
+    script.write_text(
+        "import json,sys\n"
+        "print(json.dumps({'status':'completed','summary':'ok','evidence':[],"
+        "'changed_files':[],'tests':[],'risks':[],'followups':[]}))\n",
+        encoding="utf-8",
+    )
+    cfg = make_config(
+        tmp_path,
+        f"""
+[agents.fake]
+command = "python3"
+prompt_mode = "positional"
+common_args = ["{script.as_posix()}"]
+output_format = "text"
+""",
+    )
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["fake"])
+    result = worker.run(
+        "task-fake",
+        make_spec(kind="explore", harness="fake"),
+        tmp_path,
+        on_event=lambda *args: None,
+        on_pid=lambda pid: None,
+        is_cancelled=lambda: False,
+    )
+    assert result.status == "completed"
+    assert result.result["summary"] == "ok"
+    assert result.result["harness"] == "fake"
+
+
+def test_delegate_task_accepts_claude_without_gateway(tmp_path):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    # Mark claude available indirectly by not requiring binary for queueing.
+    queued = service.delegate_task(
+        {
+            "objective": "review README",
+            "workspace": str(tmp_path),
+            "kind": "explore",
+            "harness": "claude",
+        }
+    )
+    assert queued["status"] == "queued"
+    import json
+
+    row = store.get_task(queued["task_id"])
+    spec = json.loads(row["spec_json"])
+    assert spec["harness"] == "claude"
+    assert spec["gateway"] is None
+    assert row["model"] == "claude-managed"
+
+
+def test_delegate_task_rejects_gateway_for_claude(tmp_path):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    with pytest.raises(PolicyError, match="gateway"):
+        service.delegate_task(
+            {
+                "objective": "review",
+                "workspace": str(tmp_path),
+                "harness": "claude",
+                "gateway": "opencodex",
+            }
+        )
+
+
+def test_merge_rejects_specialized_override():
+    with pytest.raises(ValueError, match="specialized"):
+        merge_agent_profiles({"codex": {"command": "nope"}})
+
+
+def test_doctor_lists_harnesses(tmp_path):
+    cfg = make_config(tmp_path)
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    doctor = service.doctor()
+    names = {row["name"] for row in doctor["harnesses"]}
+    assert {"codex", "zcode", "claude", "cursor", "gemini"}.issubset(names)

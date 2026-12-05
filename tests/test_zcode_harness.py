@@ -4,7 +4,7 @@ import pytest
 
 from lightworker.config import Config, load_config
 from lightworker.models import TaskSpec
-from lightworker.worker import CodexWorker, ZCodeWorker, build_worker, _zcode_environment
+from lightworker.worker import CodexWorker, GenericCliWorker, ZCodeWorker, build_worker, _zcode_environment
 
 
 def make_config(tmp_path: Path, **runner) -> Config:
@@ -25,6 +25,9 @@ def test_factory_selects_harness(tmp_path):
     cfg = make_config(tmp_path)
     assert isinstance(build_worker(cfg, make_spec(harness="codex")), CodexWorker)
     assert isinstance(build_worker(cfg, make_spec(harness="zcode")), ZCodeWorker)
+    worker = build_worker(cfg, make_spec(harness="claude"))
+    assert isinstance(worker, GenericCliWorker)
+    assert worker.profile.name == "claude"
 
 
 def test_factory_falls_back_to_configured_harness(tmp_path):
@@ -33,9 +36,9 @@ def test_factory_falls_back_to_configured_harness(tmp_path):
     assert isinstance(build_worker(cfg, make_spec(harness="unknown")), ZCodeWorker)
 
 
-def test_unknown_spec_harness_falls_back_to_codex(tmp_path):
+def test_unknown_spec_harness_falls_back_to_default(tmp_path):
     cfg = make_config(tmp_path)
-    assert isinstance(build_worker(cfg, make_spec(harness="claude")), CodexWorker)
+    assert isinstance(build_worker(cfg, make_spec(harness="not-a-real-cli")), CodexWorker)
 
 
 def test_zcode_mode_mapping_is_never_yolo(tmp_path):
@@ -73,9 +76,17 @@ def test_zcode_environment_filters_secrets(tmp_path, monkeypatch):
 
 def test_config_rejects_unknown_harness(tmp_path):
     config_path = tmp_path / "config.toml"
-    config_path.write_text('[runner]\nworker_harness = "claude"\n', encoding="utf-8")
+    config_path.write_text('[runner]\nworker_harness = "not-a-real-cli"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="worker_harness"):
         load_config(home=tmp_path, config_path=config_path)
+
+
+def test_config_accepts_claude_harness(tmp_path):
+    config_path = tmp_path / "config.toml"
+    config_path.write_text('[runner]\nworker_harness = "claude"\n', encoding="utf-8")
+    cfg = load_config(home=tmp_path, config_path=config_path)
+    assert cfg.worker_harness == "claude"
+    assert "claude" in cfg.known_harnesses()
 
 
 def test_config_accepts_zcode_harness(tmp_path):

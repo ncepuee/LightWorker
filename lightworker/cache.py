@@ -195,9 +195,9 @@ def configure_task_cache(cfg: Any, spec: Any, context_pack: object = ...) -> Non
     profile = cfg.worker_profiles.get(spec.profile) if spec.profile else None
     contract = profile.description if profile else str(spec.metadata.get("profile_description") or "legacy")
     contract_hash = sha256_text(canonical_lf(contract).strip())
-    if getattr(spec, "harness", None) == "zcode":
-        # ZCode manages its own endpoint, catalog, and plan; no gateway config
-        # applies to its cache cohort.
+    if cfg.is_gatewayless_harness(str(getattr(spec, "harness", None) or "")):
+        # Native CLIs manage their own endpoint, catalog, and plan; no gateway
+        # config applies to their cache cohort.
         gateway_config = None
     else:
         gateway_config = cfg.gateway_config(str(spec.gateway or "legacy"))

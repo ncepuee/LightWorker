@@ -65,7 +65,10 @@ TOOLS: list[dict[str, Any]] = [
                 "model": {"type": "string"},
                 "profile": {"type": "string"},
                 "gateway": {"type": "string"},
-                "harness": {"type": "string", "enum": ["codex", "zcode"]},
+                "harness": {
+                    "type": "string",
+                    "description": "Worker harness: codex, zcode, or a configured agent profile (claude, cursor, gemini, opencode, …)",
+                },
                 "execution_channel": {
                     "type": "string",
                     "enum": ["lightworker_worker", "native_subagent"],

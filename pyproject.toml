@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lightworker"
-version = "0.8.0"
-description = "A lightweight, local-first multi-agent task runner for Codex and OpenAI-compatible gateways."
+version = "0.9.0"
+description = "A lightweight, local-first multi-agent task runner for Codex, ZCode, and configurable agent CLIs."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
