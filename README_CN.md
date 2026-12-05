@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/ncepuee/LightWorker/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ncepuee/LightWorker/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/ncepuee/LightWorker/releases/latest"><img alt="Release v0.8.0" src="https://img.shields.io/badge/Release-v0.8.0-31D0AA"></a>
+  <a href="https://github.com/ncepuee/LightWorker/releases/latest"><img alt="Release v0.9.0" src="https://img.shields.io/badge/Release-v0.9.0-31D0AA"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-31D0AA.svg"></a>
 </p>
@@ -32,7 +32,7 @@
 
 LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker Runner。它支持 OpenAI Codex 与 ZCode / GLM CLI 专用 Worker，并可通过声明式 Agent Profile 接入 Claude Code、Cursor、Gemini、OpenCode 等主流 headless Agent CLI；用 SQLite 保存任务 DAG，并通过隔离 Git worktree 执行写任务。
 
-正式版 `0.8.0` 引入任务级状态可信（后端会话标识、pid 存活对账、无主死进程收割）并继承 Dual Worker Harness 能力 **Dual Worker Harness** 架构，并继承 `0.6.0` 的原生 Subagent Bridge 能力：
+正式版 `0.9.0` 新增通用 Agent CLI Harness 与一键编排模板，并继承 `0.8.0` 的任务状态可信、**Dual Worker Harness** 架构，以及 `0.6.0` 的原生 Subagent Bridge 能力：
 
 - **Multi Worker Harness**：`CodexWorker` / `ZCodeWorker` 专用实现 + `GenericCliWorker` 通用 CLI Profile（`claude` / `cursor` / `gemini` / `opencode` 等）；任务 `harness` 字段动态路由。
 - **`[agents.*]` 可扩展**：覆盖内置 profile 或注册自定义 agent CLI；默认不开启危险 bypass，写任务仍走审批 + 隔离 worktree。只读任务仅派给能用 `readonly_args` 强制只读的 CLI（`claude` / `cursor` / `opencode` / `aider` / `pi` / `codex-cli`），其余需显式 `allow_unenforced_readonly = true`。
@@ -56,6 +56,12 @@ LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker 
 - 不允许 `danger-full-access`，不自动提交、推送或合并。
 - Worktree 创建前检查本地与 `origin` 完整 ref 命名空间，创建后核验实际分支和目录归属。
 
+### 0.9.0 本地升级重点
+
+- **通用 Agent CLI Harness**：`GenericCliWorker` 按声明式 profile 运行 Claude Code、Cursor、Gemini、OpenCode、Aider、Goose、Copilot 等 headless CLI；`[agents.*]` 可覆盖内置 profile 或注册自定义 CLI。
+- **一键编排模板**：Magentic / Google ADK Graph / Maker–Checker / Debate / Blackboard 等拓扑，CLI、MCP、API 与管理页「编排」页均可一键派发。
+- **权限默认收紧**：只读任务仅在 CLI 参数能强制只读时运行；各 CLI 的自动放权参数默认关闭，需 profile 显式开启。
+
 ### 0.8.0 本地升级重点
 
 - **原生双执行引擎**：完整实现 `ZCodeWorker` 与 `CodexWorker` 双抽象。
@@ -71,10 +77,10 @@ LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker 
 
 ### 快速安装
 
-从 v0.8.0 Release 直接安装已验证的通用 Wheel 包：
+从 v0.9.0 Release 直接安装已验证的通用 Wheel 包：
 
 ```bash
-python -m pip install https://github.com/ncepuee/LightWorker/releases/download/v0.8.0/lightworker-0.8.0-py3-none-any.whl
+python -m pip install https://github.com/ncepuee/LightWorker/releases/download/v0.9.0/lightworker-0.9.0-py3-none-any.whl
 lightworker init
 lightworker doctor
 ```
