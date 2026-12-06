@@ -9,8 +9,7 @@
 <p align="center"><strong>Local-first multi-agent delegation and approval control for Codex and ZCode.</strong></p>
 
 <p align="center">
-  <a href="https://openai.com/codex/"><img alt="ZCode & Codex Support" src="https://img.shields.io/badge/Dual_Harness-ZCode_%26_Codex-007ACC?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTEyIDJMMiA3bDEwIDUgMTAtNS0xMC01ek0yIDE3bDEwIDUgMTAtNS0xMC01LXRvLTUtMTB6bTAgLTRsMTAgNSAxMC01LTEwLTUtMTB6Ii8+PC9zdmc+&logoColor=white"></a>
-  <a href="https://chatglm.cn/"><img alt="GLM-5.3-Flash Agent used @0.8.0" src="https://img.shields.io/badge/GLM--5.3--Flash-Agent_used%400.8.0-2563EB"></a>
+  <a href="https://cursor.com/"><img alt="Cursor Code Support" src="https://img.shields.io/badge/Cursor-Code_Support-000000?logo=cursor&logoColor=white"></a>
   <a href="https://github.com/ncepuee/LightWorker"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ncepuee/LightWorker?logo=github&cacheSeconds=86400"></a>
 </p>
 
