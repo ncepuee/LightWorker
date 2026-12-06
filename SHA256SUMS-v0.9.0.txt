@@ -1,0 +1,2 @@
+eaee952cffc64f90531a6f2daf59bfa5acdc1f81333cec54f183e7c70b4c5a18  lightworker-0.9.0.tar.gz
+aaafb54f66e35adbb023f3865b0e04e3437b5944cdd0e04ec9de0115c9ea44e2  lightworker-0.9.0-py3-none-any.whl
