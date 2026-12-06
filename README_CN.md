@@ -9,8 +9,8 @@
 <p align="center"><strong>面向 Codex 与 ZCode 的本地优先多 Agent 委派与审批控制调度器。</strong></p>
 
 <p align="center">
-  <a href="https://openai.com/codex/"><img alt="ZCode & Codex 支持" src="https://img.shields.io/badge/Dual_Harness-ZCode_%26_Codex-007ACC?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTEyIDJMMiA3bDEwIDUgMTAtNS0xMC01ek0yIDE3bDEwIDUgMTAtNS0xMC01LXRvLTUtMTB6bTAgLTRsMTAgNSAxMC01LTEwLTUtMTB6Ii8+PC9zdmc+&logoColor=white"></a>
-  <a href="https://chatglm.cn/"><img alt="GLM-5.3-Flash Agent used @0.8.0" src="https://img.shields.io/badge/GLM--5.3--Flash-Agent_used%400.8.0-2563EB"></a>
+  <a href="https://cursor.com/"><img alt="Cursor 代码支持" src="https://img.shields.io/badge/Cursor-Code_Support-000000?logo=cursor&logoColor=white"></a>
+  <a href="https://x.ai/"><img alt="Grok 4.7 High Agent used @0.9.0" src="https://img.shields.io/badge/Grok_4.7_High-Agent_used%400.9.0-000000"></a>
   <a href="https://github.com/ncepuee/LightWorker"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ncepuee/LightWorker?logo=github&cacheSeconds=86400"></a>
 </p>
 
