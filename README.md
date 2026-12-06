@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://cursor.com/"><img alt="Cursor Code Support" src="https://img.shields.io/badge/Cursor-Code_Support-000000?logo=cursor&logoColor=white"></a>
+  <a href="https://x.ai/"><img alt="Grok 4.7 High Agent used @0.9.0" src="https://img.shields.io/badge/Grok_4.7_High-Agent_used%400.9.0-000000"></a>
   <a href="https://github.com/ncepuee/LightWorker"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ncepuee/LightWorker?logo=github&cacheSeconds=86400"></a>
 </p>
 
