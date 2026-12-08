@@ -9,14 +9,14 @@
 <p align="center"><strong>Local-first multi-agent delegation and approval control for Codex and ZCode.</strong></p>
 
 <p align="center">
-  <a href="https://cursor.com/"><img alt="Cursor Code Support" src="https://img.shields.io/badge/Cursor-Code_Support-000000?logo=cursor&logoColor=white"></a>
-  <a href="https://x.ai/"><img alt="Grok 4.7 High Agent used @0.9.0" src="https://img.shields.io/badge/Grok_4.7_High-Agent_used%400.9.0-000000"></a>
+  <a href="https://openai.com/codex/"><img alt="Codex" src="https://img.shields.io/badge/Release_harness-Codex-1C5ED6"></a>
+  <a href="https://openai.com/"><img alt="GPT-6" src="https://img.shields.io/badge/Release_model-GPT--6-30363D"></a>
   <a href="https://github.com/ncepuee/LightWorker"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ncepuee/LightWorker?logo=github&cacheSeconds=86400"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/ncepuee/LightWorker/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ncepuee/LightWorker/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/ncepuee/LightWorker/releases/latest"><img alt="Release v0.9.0" src="https://img.shields.io/badge/Release-v0.9.0-31D0AA"></a>
+  <a href="https://github.com/ncepuee/LightWorker/releases/latest"><img alt="Release v0.10.0" src="https://img.shields.io/badge/Release-v0.10.0-31D0AA"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-31D0AA.svg"></a>
 </p>
@@ -31,9 +31,9 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-LightWorker is a lightweight, local-first multi-agent task runner with no third-party Python runtime dependencies. It provides specialized worker harnesses for OpenAI Codex and ZCode / GLM CLI, plus a declarative profile layer for other headless agent CLIs (Claude Code, Cursor, Gemini, OpenCode, Aider, Goose, and more). Read-only tasks are only routed to CLIs whose `readonly_args` enforce read-only mode (`claude`, `cursor`, `opencode`, `aider`, `pi`, `codex-cli`); others need an explicit `allow_unenforced_readonly = true`. It persists the task DAG in SQLite, and uses an isolated Git worktree for write tasks.
+LightWorker is a lightweight, local-first multi-agent task runner with no third-party Python runtime dependencies. It provides specialized worker harnesses for OpenAI Codex and ZCode / GLM CLI, plus a declarative profile layer for other headless agent CLIs (Claude Code, Cursor, Gemini, OpenCode, WorkBuddy Code, Aider, Goose, and more). Read-only tasks are routed to CLI profiles with enforced read-only mode by default; others need an explicit `allow_unenforced_readonly = true`. It persists the task DAG in SQLite, and uses an isolated Git worktree for write tasks.
 
-> **Current release:** `v0.9.0` takes LightWorker beyond Codex and ZCode. A declarative profile layer (`GenericCliWorker`) runs tasks on popular headless agent CLIs — Claude Code, Cursor, Gemini, OpenCode, Aider, Goose, Copilot and more — and one-click orchestration templates (Magentic, Google ADK graph, maker–checker, debate, blackboard, …) are available from the CLI, MCP, API and a new Web Console patterns page. Read-only tasks only run on CLIs whose flags enforce read-only mode, and permission-bypass flags stay off unless a profile opts in. It retains dual harness support (`CodexWorker` + `ZCodeWorker`), the trustworthy task state from v0.8.0, and the Codex-native subagent bridge introduced in v0.6.0. By default, LightWorker listens only on the local loopback address and does not automatically commit, merge, push, or publish; write tasks require approval and run in an isolated Git worktree. See [CODEX_NATIVE_BRIDGE.md](docs/CODEX_NATIVE_BRIDGE.md), the [project wiki](docs/wiki/Home.md) and [README_CN.md](README_CN.md).
+**New in v0.10.0.** The Agents page brings together sign-in status and LightWorker MCP setup for Antigravity, Codex, DeepSeek Harness, Grok Build, OpenCode and WorkBuddy. Use the seven-tool lite mode to coordinate runs, dispatch workers and handle approvals. [Release notes](RELEASE_NOTES_v0.10.0.md)
 
 ## Core Capabilities
 
@@ -45,7 +45,7 @@ LightWorker is a lightweight, local-first multi-agent task runner with no third-
 | Codex-native bridge | Durable native dispatch tickets, lease protection, native thread IDs, and host callbacks for `spawn_agent` / wait results |
 | Automatic decomposition and parallelism | Lead Codex generates a directed acyclic task graph; independent read-only Workers can run in parallel |
 | One-click orchestration templates | Research-backed topologies (Magentic, Google ADK/Mass, maker–checker, debate, blackboard, …) as fixed DAGs or guided planners — see [ORCHESTRATION_PATTERNS.md](docs/ORCHESTRATION_PATTERNS.md) |
-| Reasoning-aware routing | Mechanical tasks go to DeepSeek V4 Flash by default; complex tasks use `gpt-5.6-sol` |
+| Reasoning-aware routing | Mechanical tasks go to DeepSeek V4 Flash by default; complex tasks use `gpt-6.2-sol` |
 | Approval and isolation | `auto_readonly` runs read-only tasks automatically; write tasks wait for approval and enter an isolated Git worktree |
 | Three control surfaces | CLI, Codex MCP, and the local Web Console share the same scheduler and state store |
 | Measurable cache optimization | Prompt Protocol v5, strict Cache Cohort v2 isolation, explicit Context Packs, cache-affinity scheduling, and verified warm-cache metrics |
@@ -53,7 +53,7 @@ LightWorker is a lightweight, local-first multi-agent task runner with no third-
 | Capability-aware routing | Tasks declare required capabilities (e.g. `web_search`); gateways that lack them are excluded up front and fail closed instead of silently degrading |
 | Scope-bound approvals | Each approval binds `approval_id` plus a SHA-256 scope digest; a task spec that changes after approval is refused |
 | History management | The Web Console can purge terminated tasks with their events and usage records in one click |
-| Local-first security | `danger-full-access` is prohibited; user MCP servers are isolated by default; no automatic commit, merge, push, or publish |
+| Local-first security | `danger-full-access` is prohibited; an isolated Codex configuration is available; no automatic commit, merge, push, or publish |
 
 ## Secure Defaults
 
@@ -62,7 +62,7 @@ LightWorker is a lightweight, local-first multi-agent task runner with no third-
 | Web Console | Only the literal loopback addresses `127.0.0.1` / `::1` are allowed |
 | Read-only tasks | Can run automatically under `auto_readonly` |
 | Write tasks | Manual approval, using an isolated Git worktree |
-| User Codex configuration | Ignored by Workers by default, avoiding inheritance of MCP servers with external write access |
+| User Codex configuration | Native workers reuse the local Codex configuration and disable LightWorker MCP in their own session. Set `codex_ignore_user_config = true` to use an isolated home for the specialized Codex worker |
 | Git and external systems | Never automatically commits, merges, pushes, publishes, or grants `danger-full-access` |
 
 See [SECURITY.md](SECURITY.md) for the full threat model and how to report vulnerabilities.
@@ -79,18 +79,18 @@ The local development verification environment is Python 3.13, Git 2.51, Codex C
 
 ## Installation
 
-Install the CI-verified universal wheel directly from the v0.9.0 GitHub release:
+Install the CI-verified universal wheel directly from the v0.10.0 GitHub release:
 
 ```bash
-python -m pip install https://github.com/ncepuee/LightWorker/releases/download/v0.9.0/lightworker-0.9.0-py3-none-any.whl
+python -m pip install https://github.com/ncepuee/LightWorker/releases/download/v0.10.0/lightworker-0.10.0-py3-none-any.whl
 lightworker init
 lightworker doctor
 ```
 
-SHA-256 checksums for release assets are listed in [`SHA256SUMS-v0.9.0.txt`](SHA256SUMS-v0.9.0.txt). When developing or auditing the source, you can install from a pinned tag:
+SHA-256 checksums for release assets are listed in [`SHA256SUMS-v0.10.0.txt`](https://github.com/ncepuee/LightWorker/releases/download/v0.10.0/SHA256SUMS-v0.10.0.txt). When developing or auditing the source, you can install from a pinned tag:
 
 ```bash
-git clone --branch v0.9.0 --depth 1 https://github.com/ncepuee/LightWorker.git
+git clone --branch v0.10.0 --depth 1 https://github.com/ncepuee/LightWorker.git
 cd LightWorker
 python -m pip install -e .
 ```
@@ -153,15 +153,15 @@ lightworker template run google_adk_graph `
   "Probe architecture, runtime failures, and tests for the login 500s, then synthesize."
 ```
 
-Example default routing in v0.9.0:
+Example default routing in v0.10.0:
 
 | Task type | Default model |
 |---|---|
-| Planner / design / review / debugging / complex coding | `gpt-5.6-sol` |
+| Planner / design / review / debugging / complex coding | `gpt-6.2-sol` |
 | Mechanical execution, formatting, and simple retrieval at `low` reasoning effort | `deepseek/deepseek-v4-flash` |
-| Executor | `gpt-5.6-sol` |
+| Executor | `gpt-6.2-astra` |
 
-When a single task does not specify a model explicitly, routing is automatic based on reasoning effort: `low` uses `deepseek/deepseek-v4-flash`; `medium/high/xhigh` use `gpt-5.6-sol`. In other words, mechanical execution, formatting, and simple retrieval go to Flash, while design, planning, review, debugging, and complex coding go to OpenAI agents.
+Without an explicit model or named profile, execute tasks use `gpt-6.2-astra`. Other tasks use the fast model at low reasoning effort and the reasoning model at higher efforts.
 
 Model names and the allowlist can be configured in `%LOCALAPPDATA%\LightWorker\config.toml`.
 
@@ -173,4 +173,52 @@ Run this in the project directory:
 lightworker web
 ```
 
-This starts the local dashboard at `http://127.0.0.1:8765/`.
+The default dashboard listens on port 8766. [Open the Web Console](http://127.0.0.1:8766/).
+
+## Codex MCP
+
+Open **Agents → Native Codex Integration** and click **Connect Codex**. Lite mode exposes seven tools for coordinating runs, workers and approvals. Select **Full** to add the planner, task graph and native subagent bridge. The card shows the local Codex login and the registered toolset. [Open the Agents page](http://127.0.0.1:8766/#/agents).
+
+Run both commands from the Python environment that hosts the console.
+
+```bash
+python -m lightworker mcp-install --target codex
+codex mcp get lightworker
+```
+
+The installer uses `$CODEX_HOME/config.toml` or `~/.codex/config.toml`. It binds the server to the console's Python interpreter and LightWorker state directory. Open a new Codex session to load the tools. To start, ask Codex to use LightWorker to open a run and delegate a read-only task. Use `--full` to change the toolset or `--remove` to disconnect it.
+
+## OpenCode MCP
+
+**Agents → OpenCode native integration** registers LightWorker in OpenCode's user config (`~/.config/opencode/opencode.json`, or `opencode.jsonc` when that is the only file present). The installer prefers the official `opencode mcp add --global` writer so JSONC comments survive, and falls back to a comment-preserving edit of the same file when the CLI is unavailable; `opencode mcp list` only reads project config, so the card reports status by parsing the global file directly.
+
+```bash
+python -m lightworker mcp-install --target opencode
+```
+
+Check the result on **Agents → OpenCode native integration**: the card shows the detected CLI, the config path and whether LightWorker is registered. Use `--full` for the complete toolset and `--remove` to disconnect. `python -m lightworker mcp-config --format opencode` prints the same fragment as JSON if you would rather paste it yourself. Open a new OpenCode session to load the tools.
+
+## WorkBuddy MCP
+
+**Agents → WorkBuddy native integration** registers LightWorker in WorkBuddy's user config `~/.workbuddy/mcp.json`. Only `mcpServers.lightworker` is added, updated or removed; every other MCP server and its `disabled` flag is preserved, and the file is backed up before writing.
+
+```bash
+python -m lightworker mcp-install --target workbuddy
+python -m lightworker mcp-config --format workbuddy
+```
+
+WorkBuddy requires a one-time Trust action for new stdio MCP servers: after installation, trust LightWorker in WorkBuddy's connector/MCP page and reload MCP before the card reports success. Use `--full` for the complete toolset and `--remove` to disconnect.
+
+WorkBuddy is also a worker harness: the built-in `workbuddy` profile discovers `workbuddy` / `codebuddy` / `cbc` on PATH and the CLI bundled with the desktop app (`WORKBUDDY_RESOURCES_PATH` or `<install-dir>\versions\*\resources\app.asar.unpacked\cli\bin\codebuddy`). It runs one-shot tasks with `codebuddy -p --output-format json`, maps read-only tasks to `--permission-mode plan` and write tasks to `acceptEdits`. Models still use LightWorker's `workbuddy/*` gateway route (OpenCodex → WorkBuddy Bridge); the CLI needs no extra credential.
+
+## DeepSeek Harness
+
+**Agents → DeepSeek Harness native integration** generates a configuration-only DeepSeek Harness plugin bundle — it runs no host code, only inserting DSH's built-in MCP client row — by default under `%LOCALAPPDATA%\LightWorker\dsh\lightworker-dsh-mcp`, with the DeepSeek brand icon, bilingual locale entries and a detail page. After generating it, open DeepSeek Harness Desktop → **Plugins** → **Add plugin** and pick that folder; DSH hot-loads it and starts the LightWorker MCP server, so `mcp__lightworker__*` tools appear in a new session.
+
+```bash
+python -m lightworker mcp-install --target dsh
+```
+
+Use `--full` for the complete toolset (it regenerates the bundle) and `--remove` to delete the generated bundle; removal is refused while DSH has the plugin installed. DSH strips environment variables whose names contain `KEY`, `PASSWORD`, `SECRET` or `TOKEN`, plus `DSH_*`, from MCP child processes — a gateway that reads keys from the environment needs another credential source in the LightWorker config.
+
+DSH also works as a worker harness: the built-in `dsh` profile runs one task through `dsh headless --json` (read-only tasks use `--permission-mode read-only`, write tasks `workspace-write`, and approvals are fixed to `never`), so the `dsh` CLI must be on PATH and the headless profile must be able to resolve model credentials (`DEEPSEEK_API_KEY` or a `.env` file).

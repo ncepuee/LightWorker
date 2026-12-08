@@ -1,3 +1,7 @@
+import json
+import subprocess
+import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,7 +13,7 @@ from lightworker.policy import PolicyError
 from lightworker.service import LightWorkerService
 from lightworker.scheduler import Scheduler
 from lightworker.store import TaskStore
-from lightworker.worker import GenericCliWorker, build_worker
+from lightworker.worker import GenericCliWorker, _extract_generic_result_text, build_worker
 
 
 def make_config(tmp_path: Path, text: str = "") -> object:
@@ -42,6 +46,7 @@ def test_builtin_profiles_cover_popular_agent_clis():
         "crush",
         "pi",
         "grok",
+        "dsh",
     }
     assert expected.issubset(BUILTIN_PROFILES)
     assert expected.issubset(known_harnesses())
@@ -80,17 +85,131 @@ def test_generic_worker_builds_readonly_and_write_args(tmp_path):
     assert write == ("--permission-mode", "acceptEdits")
 
 
-def test_cursor_readonly_uses_ask_mode(tmp_path, monkeypatch):
-    cfg = make_config(tmp_path)
-    worker = GenericCliWorker(cfg, cfg.agent_profiles["cursor"])
-    assert worker._mode_args(make_spec(sandbox="read-only", kind="explore")) == ("--mode", "ask")
-    monkeypatch.setattr(worker, "_command_prefix", lambda: ["agent"])
+@pytest.mark.parametrize("name", ["grok", "cursor"])
+def test_grok_plan_mode_is_advisory_even_with_auto_permissions(tmp_path, monkeypatch, name):
+    cfg = make_config(tmp_path, f"[agents.{name}]\nallow_auto_permissions = true")
+    profile = cfg.agent_profiles[name]
+    assert profile.command == "grok"
+    assert "cursor" not in profile.command_fallbacks
+    assert not profile.supports_readonly()
+    opted = replace(profile, allow_unenforced_readonly=True)
+    assert opted.supports_readonly()
+    assert not opted.readonly_enforced()
+    worker = GenericCliWorker(cfg, opted)
+    monkeypatch.setattr(worker, "_command_prefix", lambda: ["grok"])
     args, _ = worker._build_args(
-        make_spec(sandbox="read-only", kind="explore", harness="cursor"),
+        make_spec(sandbox="read-only", kind="explore", harness=name),
         str(tmp_path),
         "inspect",
     )
-    assert args[args.index("--mode") + 1] == "ask"
+    assert args[args.index("--permission-mode") + 1] == "plan"
+    assert args[args.index("-p") + 1] == "inspect"
+    assert "--always-approve" not in args
+
+
+def test_gemini_v09_config_and_cli_contract(tmp_path, monkeypatch):
+    cfg = make_config(tmp_path, '[runner]\nworker_harness = "gemini"')
+    profile = cfg.agent_profiles[cfg.worker_harness]
+    worker = GenericCliWorker(cfg, profile)
+    monkeypatch.setattr(worker, "_command_prefix", lambda: ["gemini"])
+    spec = make_spec(harness="gemini", kind="execute", sandbox="workspace-write", requested_model="fixture-model")
+    argv, stdin = worker._build_args(spec, str(tmp_path), "inspect")
+    assert argv == ["gemini", "--model", "fixture-model", "-p", "inspect"]
+    assert stdin is None
+    assert profile.env_prefixes == ("GEMINI_", "GOOGLE_")
+    assert not profile.supports_readonly()
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    task = service.delegate_task({"objective": "Update fixture", "kind": "execute", "workspace": str(tmp_path)})
+    saved = store.get_spec(task["task_id"])
+    assert task["status"] == "awaiting_approval"
+    assert (saved.harness, saved.model, saved.gateway) == ("gemini", "gemini-managed", None)
+    opted = GenericCliWorker(cfg, replace(profile, allow_auto_permissions=True))
+    assert opted._mode_args(spec) == ("--yolo",)
+    assert opted._mode_args(make_spec(kind="review", sandbox="read-only")) == ()
+
+
+@pytest.mark.parametrize("prefix", [["agentapi.exe"], ["language_server", "agentapi"]])
+def test_native_antigravity_requires_explicit_readonly_opt_in(tmp_path, monkeypatch, prefix):
+    cfg = make_config(tmp_path, '[agents.antigravity]\nreadonly_args = ["--read-only"]')
+    profile = cfg.agent_profiles["antigravity"]
+    store = TaskStore(cfg.db_path)
+    service = LightWorkerService(cfg, store, Scheduler(cfg, store))
+    monkeypatch.setattr("lightworker.config.resolve_executable", lambda _: None)
+    assert not profile.to_public_dict()["readonly_enforced"]
+    with pytest.raises(PolicyError, match="allow_unenforced_readonly"):
+        service.delegate_task({"objective": "inspect", "workspace": str(tmp_path), "harness": "antigravity"})
+
+    # A standalone CLI can be visible at admission, then absent when the worker starts.
+    monkeypatch.setattr("lightworker.config.resolve_executable", lambda _: str(tmp_path / "agy"))
+    assert profile.readonly_enforced()
+    worker = GenericCliWorker(cfg, profile)
+    monkeypatch.setattr(worker, "_command_prefix", lambda: prefix)
+    launched = []
+    popen = subprocess.Popen
+
+    def run_fixture(argv, **kwargs):
+        launched.append(argv)
+        return popen([sys.executable, "-c", "print('fixture result')"], **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", run_fixture)
+    spec = make_spec(kind="review", harness="antigravity", workspace=str(tmp_path))
+    args = ("task-fixture", spec, tmp_path, lambda *args: None, lambda pid: None, lambda: False)
+    result = worker.run(*args)
+    assert result.status == "failed"
+    assert "allow_unenforced_readonly" in result.error
+    assert not launched
+
+    monkeypatch.setattr("lightworker.config.resolve_executable", lambda _: None)
+    profile.allow_unenforced_readonly = True
+    assert profile.supports_readonly() and not profile.readonly_enforced()
+    service._validate_readonly_support("antigravity", "review")
+    assert worker.run(*args).status == "completed"
+    assert len(launched) == 1
+    assert launched[0][:len(prefix) + 1] == [*prefix, "new-conversation"]
+    assert "--read-only" not in launched[0]
+
+
+@pytest.mark.parametrize(("model", "model_args"), [
+    ("antigravity-managed", []),
+    ("fixture-model", ["--model", "fixture-model"]),
+])
+def test_antigravity_standalone_keeps_configured_readonly_flags(tmp_path, model, model_args):
+    cfg = make_config(
+        tmp_path,
+        f'[agents.antigravity]\ncommand = "{Path(sys.executable).as_posix()}"\nreadonly_args = ["--read-only"]',
+    )
+    profile = cfg.agent_profiles["antigravity"]
+    worker = GenericCliWorker(cfg, profile)
+    assert profile.readonly_enforced()
+    spec = make_spec(kind="review", harness="antigravity", model=model)
+    argv, _ = worker._build_args(spec, str(tmp_path), "inspect")
+    assert argv[1:] == ["--read-only", *model_args, "-p", "inspect"]
+
+
+@pytest.mark.parametrize("name", ["opencode", "aider"])
+def test_opencode_worker_inherits_only_its_xdg_paths(tmp_path, monkeypatch, name):
+    cfg = make_config(tmp_path)
+    worker = GenericCliWorker(cfg, cfg.agent_profiles[name])
+    paths = {
+        key: str(tmp_path / key)
+        for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "OPENCODE_CONFIG_DIR", "OPENCODE_DATA_DIR")
+    }
+    extra = "XDG_CONFIG_HOME_OTHER"
+    for key, value in {**paths, extra: "unrelated-fixture"}.items():
+        monkeypatch.setenv(key, value)
+    script = (
+        "import json, os\n"
+        f"paths = {{k: os.environ[k] for k in {[*paths, extra]!r} if k in os.environ}}\n"
+        "print(json.dumps({'status': 'completed', 'summary': json.dumps(paths)}))"
+    )
+    monkeypatch.setattr(worker, "_command_prefix", lambda: [sys.executable, "-c", script])
+    result = worker.run(
+        "xdg-fixture", make_spec(kind="review", harness=name), tmp_path,
+        lambda *args: None, lambda pid: None, lambda: False,
+    )
+    assert result.status == "completed", result.error
+    assert json.loads(result.result["summary"]) == (paths if name == "opencode" else {})
 
 
 def test_aider_keeps_yes_always_behind_opt_in(tmp_path):
@@ -152,7 +271,7 @@ def test_generic_worker_runs_fake_cli(tmp_path):
         tmp_path,
         f"""
 [agents.fake]
-command = "python3"
+command = "{Path(sys.executable).as_posix()}"
 prompt_mode = "positional"
 common_args = ["{script.as_posix()}"]
 output_format = "text"
@@ -249,7 +368,7 @@ def test_generic_worker_marks_text_fallback_schema_invalid(tmp_path):
         tmp_path,
         f"""
 [agents.plain]
-command = "python3"
+command = "{Path(sys.executable).as_posix()}"
 prompt_mode = "positional"
 common_args = ["{script.as_posix()}"]
 output_format = "text"
@@ -278,16 +397,16 @@ def test_doctor_lists_harnesses(tmp_path):
     service = LightWorkerService(cfg, store, Scheduler(cfg, store))
     doctor = service.doctor()
     names = {row["name"] for row in doctor["harnesses"]}
-    assert {"codex", "zcode", "claude", "cursor", "gemini"}.issubset(names)
+    assert {"codex", "zcode", "claude", "cursor", "gemini", "antigravity"}.issubset(names)
 
 
-READONLY_ENFORCED = {"claude", "cursor", "opencode", "aider", "pi", "codex-cli"}
+READONLY_ENFORCED = {"claude", "opencode", "aider", "pi", "codex-cli", "dsh", "workbuddy"}
 
 
 def test_builtin_readonly_support_requires_cli_flags():
     for name, profile in BUILTIN_PROFILES.items():
         assert profile.supports_readonly() == (name in READONLY_ENFORCED), name
-        assert profile.supports_readonly() == bool(profile.readonly_args), name
+        assert profile.readonly_enforced() == (name in READONLY_ENFORCED), name
 
 
 def test_pi_profile_uses_print_mode_and_readonly_tools(tmp_path, monkeypatch):
@@ -313,40 +432,43 @@ def test_cursor_profile_does_not_fall_back_to_editor_launcher():
 
 
 @pytest.mark.parametrize("kind", ["explore", "review"])
-def test_delegate_task_rejects_readonly_kind_without_readonly_flags(tmp_path, kind):
+@pytest.mark.parametrize("name", ["goose", "grok", "cursor", "antigravity", "gemini"])
+def test_delegate_task_rejects_readonly_kind_without_readonly_flags(tmp_path, kind, name):
     cfg = make_config(tmp_path)
     store = TaskStore(cfg.db_path)
     service = LightWorkerService(cfg, store, Scheduler(cfg, store))
     with pytest.raises(PolicyError, match="allow_unenforced_readonly"):
         service.delegate_task(
-            {"objective": "inspect", "workspace": str(tmp_path), "kind": kind, "harness": "gemini"}
+            {"objective": "inspect", "workspace": str(tmp_path), "kind": kind, "harness": name}
         )
 
 
-def test_delegate_task_allows_execute_without_readonly_flags(tmp_path):
+@pytest.mark.parametrize("name", ["goose", "grok", "cursor", "antigravity", "gemini"])
+def test_delegate_task_allows_execute_without_readonly_flags(tmp_path, name):
     cfg = make_config(tmp_path)
     store = TaskStore(cfg.db_path)
     service = LightWorkerService(cfg, store, Scheduler(cfg, store))
     queued = service.delegate_task(
-        {"objective": "change", "workspace": str(tmp_path), "kind": "execute", "harness": "gemini"}
+        {"objective": "change", "workspace": str(tmp_path), "kind": "execute", "harness": name}
     )
-    assert queued["task_id"]
+    assert queued["status"] == "awaiting_approval"
+    assert store.get_spec(queued["task_id"]).sandbox == "workspace-write"
 
 
 def test_delegate_task_readonly_opt_in(tmp_path):
     cfg = make_config(
         tmp_path,
         """
-[agents.gemini]
+[agents.goose]
 allow_unenforced_readonly = true
 """,
     )
-    assert cfg.agent_profiles["gemini"].supports_readonly()
-    assert not cfg.agent_profiles["gemini"].readonly_enforced()
+    assert cfg.agent_profiles["goose"].supports_readonly()
+    assert not cfg.agent_profiles["goose"].readonly_enforced()
     store = TaskStore(cfg.db_path)
     service = LightWorkerService(cfg, store, Scheduler(cfg, store))
     queued = service.delegate_task(
-        {"objective": "inspect", "workspace": str(tmp_path), "kind": "explore", "harness": "gemini"}
+        {"objective": "inspect", "workspace": str(tmp_path), "kind": "explore", "harness": "goose"}
     )
     assert queued["status"] == "queued"
 
@@ -363,27 +485,18 @@ def test_batch_rejects_readonly_task_without_readonly_flags(tmp_path):
 
 def test_merge_rejects_string_boolean_for_unenforced_readonly():
     with pytest.raises(ValueError, match="TOML boolean"):
-        merge_agent_profiles({"gemini": {"allow_unenforced_readonly": "true"}})
+        merge_agent_profiles({"goose": {"allow_unenforced_readonly": "true"}})
 
 
-def test_generic_worker_refuses_readonly_task_without_flags(tmp_path):
-    marker = tmp_path / "launched"
-    script = tmp_path / "fake-agent.py"
-    script.write_text(f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
-    cfg = make_config(
-        tmp_path,
-        f"""
-[agents.unsafe]
-command = "python3"
-prompt_mode = "positional"
-common_args = ["{script.as_posix()}"]
-output_format = "text"
-""",
-    )
-    worker = GenericCliWorker(cfg, cfg.agent_profiles["unsafe"])
+@pytest.mark.parametrize("name", ["fixture", "grok", "cursor", "gemini"])
+def test_generic_worker_refuses_unenforced_readonly_before_launch(tmp_path, monkeypatch, name):
+    cfg = make_config(tmp_path, '[agents.fixture]\ncommand = "fixture"')
+    worker = GenericCliWorker(cfg, cfg.agent_profiles[name])
+    monkeypatch.setattr(worker, "_command_prefix", lambda: ["fixture"])
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("Unexpected worker launch"))
     result = worker.run(
-        "task-unsafe",
-        make_spec(kind="explore", harness="unsafe"),
+        "task-fixture",
+        make_spec(kind="explore", harness=name),
         tmp_path,
         on_event=lambda *args: None,
         on_pid=lambda pid: None,
@@ -391,7 +504,6 @@ output_format = "text"
     )
     assert result.status == "failed"
     assert "allow_unenforced_readonly" in (result.error or "")
-    assert not marker.exists()
 
 
 def test_doctor_reports_readonly_support(tmp_path):
@@ -400,4 +512,138 @@ def test_doctor_reports_readonly_support(tmp_path):
     service = LightWorkerService(cfg, store, Scheduler(cfg, store))
     rows = {row["name"]: row for row in service._harness_doctor()}
     assert rows["claude"]["readonly_supported"] is True
-    assert rows["gemini"]["readonly_supported"] is False
+    assert rows["goose"]["readonly_supported"] is False
+    for name in ("gemini", "grok", "cursor", "antigravity"):
+        assert rows[name]["readonly_supported"] is False
+        assert rows[name]["readonly_enforced"] is False
+
+
+def test_dsh_builtin_profile_contract():
+    assert "dsh" in BUILTIN_PROFILES
+    assert "dsh" in known_harnesses()
+    profile = BUILTIN_PROFILES["dsh"]
+    assert profile.name == "dsh"
+    assert profile.command == "dsh"
+    assert profile.prompt_mode == "stdin"
+    assert profile.common_args == ("headless", "--json")
+    assert profile.readonly_args == ("--permission-mode", "read-only", "--approval-policy", "never")
+    assert profile.write_args == ("--permission-mode", "workspace-write", "--approval-policy", "never")
+    assert profile.output_format == "json_ndjson"
+    # DSH headless exposes neither --model nor --cwd: the process cwd is the workspace.
+    assert profile.model_flag is None
+    assert profile.cwd_flag is None
+    assert profile.gatewayless is True
+    assert profile.env_prefixes == ("DEEPSEEK_", "DSH_")
+    assert profile.readonly_enforced()
+
+
+def test_dsh_worker_argv_matches_headless_contract(tmp_path, monkeypatch):
+    cfg = make_config(tmp_path)
+    worker = GenericCliWorker(cfg, cfg.agent_profiles["dsh"])
+    monkeypatch.setattr(worker, "_command_prefix", lambda: ["dsh"])
+    readonly, readonly_stdin = worker._build_args(
+        make_spec(sandbox="read-only", kind="execute", harness="dsh"), str(tmp_path), "PROMPT"
+    )
+    assert readonly == [
+        "dsh", "headless", "--json",
+        "--permission-mode", "read-only", "--approval-policy", "never", "-",
+    ]
+    assert readonly_stdin == "PROMPT"
+    write, write_stdin = worker._build_args(
+        make_spec(sandbox="workspace-write", kind="execute", harness="dsh"), str(tmp_path), "PROMPT"
+    )
+    assert write == [
+        "dsh", "headless", "--json",
+        "--permission-mode", "workspace-write", "--approval-policy", "never", "-",
+    ]
+    assert write_stdin == "PROMPT"
+
+
+def _ndjson(*events: dict) -> str:
+    return "\n".join(json.dumps(event) for event in events)
+
+
+def test_dsh_ndjson_extraction_prefers_final_event():
+    final_result = {
+        "status": "completed",
+        "summary": "done",
+        "evidence": [],
+        "changed_files": [],
+        "tests": [],
+        "risks": [],
+        "followups": [],
+    }
+    stdout = _ndjson(
+        {"type": "session", "sessionId": "dsh-session-1", "cwd": "C:/work"},
+        {"type": "status", "phase": "turn_start"},
+        {"type": "thinking", "text": "considering"},
+        {"type": "text", "text": "partial answer chunk"},
+        {"type": "tool_call", "callId": "call-1", "tool": "read_file", "input": {"path": "README.md"}},
+        {"type": "tool_result", "callId": "call-1", "ok": True},
+        {"type": "status", "phase": "turn_end"},
+        {"type": "final", "sessionId": "dsh-session-1", "reason": "completed", "text": json.dumps(final_result)},
+    )
+    raw, session_id = _extract_generic_result_text(stdout, "json_ndjson")
+    assert json.loads(raw) == final_result
+    assert session_id == "dsh-session-1"
+
+
+def test_dsh_ndjson_extraction_falls_back_to_last_text_chunk():
+    stdout = _ndjson(
+        {"type": "session", "sessionId": "dsh-session-2"},
+        {"type": "text", "text": "first chunk"},
+        {"type": "status", "phase": "step_end"},
+        {"type": "text", "text": "second chunk"},
+    )
+    raw, session_id = _extract_generic_result_text(stdout, "json_ndjson")
+    assert raw == "second chunk"
+    assert session_id == "dsh-session-2"
+
+
+def test_codex_ndjson_extraction_still_prefers_agent_message():
+    stdout = _ndjson(
+        {"type": "thread.started", "thread_id": "thread-1"},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "progress"}},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": '{"status":"completed"}'}},
+        {"type": "turn.completed"},
+    )
+    raw, session_id = _extract_generic_result_text(stdout, "json_ndjson")
+    assert raw == '{"status":"completed"}'
+    assert session_id == "thread-1"
+
+
+def test_dsh_worker_sends_prompt_on_stdin_and_parses_final_ndjson(tmp_path, monkeypatch):
+    script = tmp_path / "fake-dsh.py"
+    script.write_text(
+        "import json, sys\n"
+        "prompt = sys.stdin.read()\n"
+        "result = {'status': 'completed', 'summary': 'stdin-ok' if prompt.strip() else 'empty',"
+        " 'evidence': [], 'changed_files': [], 'tests': [], 'risks': [], 'followups': []}\n"
+        "print(json.dumps({'type': 'session', 'sessionId': 'dsh-run-1', 'cwd': '.'}))\n"
+        "print(json.dumps({'type': 'text', 'text': 'working'}))\n"
+        "print(json.dumps({'type': 'final', 'sessionId': 'dsh-run-1', 'reason': 'completed',"
+        " 'text': json.dumps(result)}))\n",
+        encoding="utf-8",
+    )
+    cfg = make_config(tmp_path)
+    profile = replace(
+        cfg.agent_profiles["dsh"],
+        command=Path(sys.executable).as_posix(),
+        common_args=(script.as_posix(),),
+    )
+    worker = GenericCliWorker(cfg, profile)
+    monkeypatch.setattr(worker, "_command_prefix", lambda: [sys.executable])
+    events: list[str] = []
+    result = worker.run(
+        "task-dsh",
+        make_spec(harness="dsh", kind="explore"),
+        tmp_path,
+        on_event=lambda event_type, payload: events.append(event_type),
+        on_pid=lambda pid: None,
+        is_cancelled=lambda: False,
+    )
+    assert result.status == "completed", result.error
+    assert result.result is not None
+    assert result.result["summary"] == "stdin-ok"
+    assert result.session_id == "dsh-run-1"
+    assert "final" in events

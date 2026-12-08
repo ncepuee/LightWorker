@@ -9,14 +9,14 @@
 <p align="center"><strong>面向 Codex 与 ZCode 的本地优先多 Agent 委派与审批控制调度器。</strong></p>
 
 <p align="center">
-  <a href="https://cursor.com/"><img alt="Cursor 代码支持" src="https://img.shields.io/badge/Cursor-Code_Support-000000?logo=cursor&logoColor=white"></a>
-  <a href="https://x.ai/"><img alt="Grok 4.7 High Agent used @0.9.0" src="https://img.shields.io/badge/Grok_4.7_High-Agent_used%400.9.0-000000"></a>
+  <a href="https://openai.com/codex/"><img alt="Codex" src="https://img.shields.io/badge/Release_harness-Codex-1C5ED6"></a>
+  <a href="https://openai.com/"><img alt="GPT-6" src="https://img.shields.io/badge/Release_model-GPT--6-30363D"></a>
   <a href="https://github.com/ncepuee/LightWorker"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ncepuee/LightWorker?logo=github&cacheSeconds=86400"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/ncepuee/LightWorker/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ncepuee/LightWorker/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/ncepuee/LightWorker/releases/latest"><img alt="Release v0.9.0" src="https://img.shields.io/badge/Release-v0.9.0-31D0AA"></a>
+  <a href="https://github.com/ncepuee/LightWorker/releases/latest"><img alt="Release v0.10.0" src="https://img.shields.io/badge/Release-v0.10.0-31D0AA"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-31D0AA.svg"></a>
 </p>
@@ -32,10 +32,10 @@
 
 LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker Runner。它支持 OpenAI Codex 与 ZCode / GLM CLI 专用 Worker，并可通过声明式 Agent Profile 接入 Claude Code、Cursor、Gemini、OpenCode 等主流 headless Agent CLI；用 SQLite 保存任务 DAG，并通过隔离 Git worktree 执行写任务。
 
-正式版 `0.9.0` 新增通用 Agent CLI Harness 与一键编排模板，并继承 `0.8.0` 的任务状态可信、**Dual Worker Harness** 架构，以及 `0.6.0` 的原生 Subagent Bridge 能力：
+**v0.10.0 新增功能。** 执行端页面统一显示 Antigravity、Codex、DeepSeek Harness、Grok Build、OpenCode 和 WorkBuddy 的登录状态与 MCP 接入方式。轻量模式提供 7 个工具，用于创建协作任务、派发执行端、读取进度和处理审批。[版本说明](RELEASE_NOTES_v0.10.0.md)
 
 - **Multi Worker Harness**：`CodexWorker` / `ZCodeWorker` 专用实现 + `GenericCliWorker` 通用 CLI Profile（`claude` / `cursor` / `gemini` / `opencode` 等）；任务 `harness` 字段动态路由。
-- **`[agents.*]` 可扩展**：覆盖内置 profile 或注册自定义 agent CLI；默认不开启危险 bypass，写任务仍走审批 + 隔离 worktree。只读任务仅派给能用 `readonly_args` 强制只读的 CLI（`claude` / `cursor` / `opencode` / `aider` / `pi` / `codex-cli`），其余需显式 `allow_unenforced_readonly = true`。
+- **可扩展的执行端配置。** 使用 `[agents.*]` 覆盖内置配置或注册自定义 CLI。系统默认将原工作区的只读任务派给具有只读约束的执行端，写任务进入审批和隔离 worktree。
 - **ZCode 零配置自动探测**：自动识别标准安装路径——Windows 的系统标准应用路径、`%ProgramFiles%` 及 `%LOCALAPPDATA%`，macOS 的 `/Applications/ZCode.app` 与 `~/Applications/ZCode.app`（CLI 入口为应用包内 `Contents/Resources/glm/zcode.cjs`）。
 - **安全模式对齐**：写任务严格映射至 `--mode edit`，只读任务映射至 `--mode plan`，严格拒绝破坏性 `yolo` 模式。
 - Lead Codex 自动生成依赖任务图。
@@ -56,9 +56,9 @@ LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker 
 - 不允许 `danger-full-access`，不自动提交、推送或合并。
 - Worktree 创建前检查本地与 `origin` 完整 ref 命名空间，创建后核验实际分支和目录归属。
 
-### 0.9.0 本地升级重点
+### v0.9.0 引入的功能
 
-- **通用 Agent CLI Harness**：`GenericCliWorker` 按声明式 profile 运行 Claude Code、Cursor、Gemini、OpenCode、Aider、Goose、Copilot 等 headless CLI；`[agents.*]` 可覆盖内置 profile 或注册自定义 CLI。
+- **通用 Agent CLI Harness**：`GenericCliWorker` 按声明式 profile 运行 Claude Code、Cursor、Gemini、OpenCode、WorkBuddy Code、Aider、Goose、Copilot 等 headless CLI；`[agents.*]` 可覆盖内置 profile 或注册自定义 CLI。
 - **一键编排模板**：Magentic / Google ADK Graph / Maker–Checker / Debate / Blackboard 等拓扑，CLI、MCP、API 与管理页「编排」页均可一键派发。
 - **权限默认收紧**：只读任务仅在 CLI 参数能强制只读时运行；各 CLI 的自动放权参数默认关闭，需 profile 显式开启。
 
@@ -77,10 +77,60 @@ LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker 
 
 ### 快速安装
 
-从 v0.9.0 Release 直接安装已验证的通用 Wheel 包：
+从 v0.10.0 Release 直接安装已验证的通用 Wheel 包：
 
 ```bash
-python -m pip install https://github.com/ncepuee/LightWorker/releases/download/v0.9.0/lightworker-0.9.0-py3-none-any.whl
+python -m pip install https://github.com/ncepuee/LightWorker/releases/download/v0.10.0/lightworker-0.10.0-py3-none-any.whl
 lightworker init
 lightworker doctor
 ```
+
+发行包的 SHA-256 可在 [v0.10.0 校验文件](https://github.com/ncepuee/LightWorker/releases/download/v0.10.0/SHA256SUMS-v0.10.0.txt) 中核对。
+
+## 接入 Codex MCP
+
+运行 `python -m lightworker web`，进入 **执行端 → Codex 原生适配**，点击 **接入 Codex**。默认的轻量模式提供 7 个工具，用于创建协作任务、派发执行端、读取结果和处理审批。需要规划器、任务图或原生子代理桥接时，可以切换到完整模式。[打开执行端页面](http://127.0.0.1:8766/#/agents)。
+
+也可以在运行控制台的 Python 环境中安装并检查接入。
+
+```bash
+python -m lightworker mcp-install --target codex
+codex mcp get lightworker
+```
+
+安装器会在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）注册与控制台共用状态目录的 MCP。打开新的 Codex 对话后，可以说“用 LightWorker 派一个只读任务，检查当前项目的测试入口”。命令行也支持用 `--full` 切换完整模式，或用 `--remove` 移除接入。
+
+## 接入 OpenCode MCP
+
+「执行端 → OpenCode 原生适配」会把 LightWorker 写入 OpenCode 的用户级配置（`~/.config/opencode/opencode.json`，只存在 `opencode.jsonc` 时写 jsonc）。安装优先调用官方 `opencode mcp add --global`，以便保留 JSONC 注释；CLI 不可用时回退到对同一文件的保注释文本编辑。由于 `opencode mcp list` 只读项目配置，卡片状态直接解析全局配置文件。
+
+```bash
+python -m lightworker mcp-install --target opencode
+```
+
+接入结果可在「执行端 → OpenCode 原生适配」卡片上查看（检测到的 CLI、配置路径、是否已注册）。`--full` 切换完整工具集，`--remove` 移除接入；`python -m lightworker mcp-config --format opencode` 会输出同一段 JSON 片段，方便手动粘贴。打开新的 OpenCode 会话即可加载工具。
+
+## 接入 WorkBuddy
+
+「执行端 → WorkBuddy 原生适配」会把 LightWorker 写入 WorkBuddy 用户级配置 `~/.workbuddy/mcp.json`，只修改/删除 `mcpServers.lightworker`，其余 MCP（含 `disabled` 状态）保持原样，写入前自动备份。
+
+```bash
+python -m lightworker mcp-install --target workbuddy
+python -m lightworker mcp-config --format workbuddy
+```
+
+WorkBuddy 对新增 stdio MCP 要求手动信任：接入后请在 WorkBuddy 的连接器/MCP 管理页信任 LightWorker 并重载 MCP，卡片状态才会显示「MCP 已接入」。`--full` 切换完整工具集，`--remove` 移除接入。
+
+WorkBuddy 同时也是 Worker 执行端：内置 `workbuddy` Agent Profile 自动探测 PATH 上的 `workbuddy` / `codebuddy` / `cbc`，以及桌面版内置 CLI（`WORKBUDDY_RESOURCES_PATH` 或 `<install-dir>\versions\*\resources\app.asar.unpacked\cli\bin\codebuddy`），以 `codebuddy -p --output-format json` 一次性执行任务；只读任务使用 `--permission-mode plan`，写任务使用 `acceptEdits`。模型可走 LightWorker 既有的 `workbuddy/*` 网关路由（OpenCodex → WorkBuddy Bridge），CLI 侧无需额外密钥。
+
+## 接入 DeepSeek Harness
+
+「执行端 → DeepSeek Harness 原生适配」会生成一个 **configuration-only 的 DSH 插件包**（包内不执行代码，只插入 DSH 自带的 MCP client 行），默认位于 `%LOCALAPPDATA%\LightWorker\dsh\lightworker-dsh-mcp`，包含 LightWorker stdio MCP 的启动参数、DeepSeek 品牌图标、中英文 locale 与详情页。生成后打开 DeepSeek Harness 桌面版 →「插件 / Plugins」页 →「添加插件 / Add plugin」选择该目录，DSH 会热加载并启动 LightWorker MCP，新会话中出现 `mcp__lightworker__*` 工具。
+
+```bash
+python -m lightworker mcp-install --target dsh
+```
+
+`--full` 切换完整工具集并重新生成插件包；`--remove` 删除生成的插件包（插件已装入 DSH profile 时会拒绝，需先在 DSH「插件」页移除）。DSH 会从 MCP 子进程环境中剔除名称含 `KEY` / `PASSWORD` / `SECRET` / `TOKEN` 的变量以及 `DSH_*`，依赖环境变量取密钥的网关请在 LightWorker 配置文件中改用其他凭据来源。
+
+DSH 同时可以作为 Worker 执行端：内置 `dsh` Agent Profile 通过 `dsh headless --json` 一次性执行任务（只读任务 → `--permission-mode read-only`，写任务 → `workspace-write`，审批固定 `never`），需要 `dsh` CLI 在 PATH 中，并让 headless profile 能取得模型凭据（`DEEPSEEK_API_KEY` 或 `.env`）。

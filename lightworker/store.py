@@ -12,6 +12,7 @@ from typing import Any, Callable, Iterator
 
 from .cache import CACHE_WINDOW_MAX_SECONDS
 from .models import ACTIVE_STATUSES, TERMINAL_STATUSES, TaskSpec
+from .policy import PolicyError
 
 
 def utc_now() -> str:
@@ -143,9 +144,34 @@ class TaskStore:
                 processed_at TEXT NOT NULL,
                 FOREIGN KEY(source_event_id) REFERENCES events(id) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS runs (
+                id TEXT PRIMARY KEY,
+                objective TEXT NOT NULL,
+                workspace TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                metadata_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS run_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id TEXT NOT NULL,
+                task_id TEXT,
+                sender TEXT NOT NULL,
+                recipient TEXT NOT NULL DEFAULT 'coordinator',
+                msg_type TEXT NOT NULL,
+                subject TEXT NOT NULL DEFAULT '',
+                body TEXT NOT NULL,
+                payload_json TEXT NOT NULL DEFAULT '{}',
+                read_at TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(run_id) REFERENCES runs(id) ON DELETE CASCADE
+            );
             CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, priority, created_at);
             CREATE INDEX IF NOT EXISTS idx_tasks_root ON tasks(root_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_events_task ON events(task_id, id);
+            CREATE INDEX IF NOT EXISTS idx_runs_updated ON runs(updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_run_messages_inbox ON run_messages(run_id, read_at, id);
             CREATE INDEX IF NOT EXISTS idx_usage_samples_metrics
                 ON usage_samples(created_at, model, gateway, cohort_class);
             CREATE INDEX IF NOT EXISTS idx_usage_samples_cohort
@@ -243,15 +269,21 @@ class TaskStore:
             if len(rows) < 1000:
                 break
 
+    @staticmethod
+    def _insert_event(
+        conn: sqlite3.Connection, task_id: str, event_type: str, payload: Any, created_at: str,
+    ) -> int:
+        cur = conn.execute(
+            "INSERT INTO events(task_id,event_type,payload_json,created_at) VALUES(?,?,?,?)",
+            (task_id, event_type, json.dumps(payload, ensure_ascii=False), created_at),
+        )
+        return int(cur.lastrowid)
+
     def add_event(self, task_id: str, event_type: str, payload: Any | None = None) -> int:
         payload = payload or {}
         created_at = utc_now()
         with self.transaction(immediate=event_type == "worker.usage") as conn:
-            cur = conn.execute(
-                "INSERT INTO events(task_id,event_type,payload_json,created_at) VALUES(?,?,?,?)",
-                (task_id, event_type, json.dumps(payload, ensure_ascii=False), created_at),
-            )
-            event_id = int(cur.lastrowid)
+            event_id = self._insert_event(conn, task_id, event_type, payload, created_at)
             if event_type == "worker.usage":
                 disposition = self._materialize_usage_sample(conn, event_id, task_id, payload, created_at)
                 conn.execute(
@@ -506,6 +538,59 @@ class TaskStore:
                 if item["verified_input_tokens"] else None
             )
             cohorts.append(item)
+
+        # Per-model summary across the selected time window (ignoring the single-model filter
+        # for available_models so UI filter dropdowns always list every observed model).
+        model_rows = self._connection().execute(
+            f"""
+            SELECT model,
+                   COUNT(*) AS samples,
+                   COALESCE(SUM(CASE WHEN cohort_class='warm' THEN 1 ELSE 0 END), 0) AS warm_samples,
+                   COALESCE(SUM(CASE WHEN cohort_class='cold' THEN 1 ELSE 0 END), 0) AS cold_samples,
+                   COALESCE(SUM(CASE WHEN route_verification='verified' THEN 1 ELSE 0 END), 0) AS verified_samples,
+                   COALESCE(SUM(CASE WHEN cohort_class='warm' AND route_verification='verified' THEN 1 ELSE 0 END), 0) AS verified_warm_samples,
+                   COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                   COALESCE(SUM(cached_input_tokens), 0) AS cached_input_tokens,
+                   COALESCE(SUM(CASE WHEN cohort_class='warm' AND route_verification='verified' THEN input_tokens ELSE 0 END), 0) AS warm_verified_input_tokens,
+                   COALESCE(SUM(CASE WHEN cohort_class='warm' AND route_verification='verified' THEN cached_input_tokens ELSE 0 END), 0) AS warm_verified_cached_tokens,
+                   COALESCE(SUM(CASE WHEN cohort_class='warm' THEN input_tokens ELSE 0 END), 0) AS warm_input_tokens,
+                   COALESCE(SUM(CASE WHEN cohort_class='warm' THEN cached_input_tokens ELSE 0 END), 0) AS warm_cached_tokens,
+                   MAX(created_at) AS recent_at
+            FROM usage_samples{where}
+            GROUP BY model
+            ORDER BY samples DESC, recent_at DESC, model
+            """,
+            params,
+        ).fetchall()
+        by_model: list[dict[str, Any]] = []
+        for row in model_rows:
+            entry = dict(row)
+            inp = int(entry["input_tokens"])
+            cached = int(entry["cached_input_tokens"])
+            w_inp = int(entry["warm_input_tokens"])
+            w_cached = int(entry["warm_cached_tokens"])
+            wv_inp = int(entry["warm_verified_input_tokens"])
+            wv_cached = int(entry["warm_verified_cached_tokens"])
+            by_model.append({
+                "model": entry["model"] or "unknown",
+                "samples": int(entry["samples"]),
+                "warm_samples": int(entry["warm_samples"]),
+                "cold_samples": int(entry["cold_samples"]),
+                "verified_samples": int(entry["verified_samples"]),
+                "verified_warm_samples": int(entry["verified_warm_samples"]),
+                "input_tokens": inp,
+                "cached_input_tokens": cached,
+                "cache_hit_rate": (cached / inp) if inp else None,
+                "warm_cache_hit_rate": (w_cached / w_inp) if w_inp else None,
+                "verified_warm_hit_rate": (wv_cached / wv_inp) if wv_inp else None,
+                "recent_at": entry["recent_at"],
+            })
+
+        avail_rows = self._connection().execute(
+            "SELECT DISTINCT model FROM usage_samples WHERE model IS NOT NULL AND model != '' ORDER BY model"
+        ).fetchall()
+        available_models = [str(row["model"]) for row in avail_rows]
+
         return {
             "window_seconds": window_seconds,
             "model": model,
@@ -515,6 +600,8 @@ class TaskStore:
             "warm": aggregate("warm"),
             "indeterminate": aggregate("indeterminate"),
             "cohorts": cohorts,
+            "by_model": by_model,
+            "available_models": available_models,
         }
 
     def cache_audit(self, task_id: str) -> dict[str, Any] | None:
@@ -548,14 +635,6 @@ class TaskStore:
         *,
         root_budgets: dict[str, dict[str, int]] | None = None,
     ) -> list[str]:
-        prepared: list[tuple[str, str, TaskSpec, str, int, dict[str, Any]]] = []
-        for spec, status, priority in entries:
-            task_id = spec.task_id or f"task-{uuid.uuid4().hex[:12]}"
-            root_id = spec.root_id or task_id
-            payload = spec.to_dict()
-            payload["task_id"] = task_id
-            payload["root_id"] = root_id
-            prepared.append((task_id, root_id, spec, status, priority, payload))
         with self.transaction(immediate=True) as conn:
             now = utc_now()
             for root_id, budget in (root_budgets or {}).items():
@@ -575,29 +654,108 @@ class TaskStore:
                         now,
                     ),
                 )
-            for task_id, root_id, spec, status, priority, payload in prepared:
+            task_ids = [self._insert_task(conn, spec, status, priority, now) for spec, status, priority in entries]
+        for task_id, (_, status, _) in zip(task_ids, entries, strict=True):
+            if status == "awaiting_approval":
+                self._notify_run_task_event(task_id, status)
+        return task_ids
+
+    def _insert_task(
+        self, conn: sqlite3.Connection, spec: TaskSpec, status: str, priority: int, now: str,
+    ) -> str:
+        task_id = spec.task_id or f"task-{uuid.uuid4().hex[:12]}"
+        root_id = spec.root_id or task_id
+        payload = spec.to_dict()
+        payload.update(task_id=task_id, root_id=root_id)
+        conn.execute(
+            """
+            INSERT INTO tasks(
+                id,root_id,parent_id,name,kind,objective,workspace,model,
+                reasoning_effort,sandbox,mode,status,priority,timeout_seconds,spec_json,created_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                task_id, root_id, spec.parent_id, spec.name, spec.kind, spec.objective,
+                spec.workspace, spec.model, spec.reasoning_effort, spec.sandbox, spec.mode,
+                status, priority, spec.timeout_seconds, json.dumps(payload, ensure_ascii=False), now,
+            ),
+        )
+        conn.executemany(
+            "INSERT INTO dependencies(task_id,depends_on) VALUES(?,?)",
+            ((task_id, dependency) for dependency in spec.dependencies),
+        )
+        self._insert_event(conn, task_id, "task.created", {"status": status, "kind": spec.kind}, now)
+        if status not in TERMINAL_STATUSES:
+            conn.execute(
+                "UPDATE runs SET status='active',updated_at=? WHERE id=? AND status!='active'",
+                (now, root_id),
+            )
+        return task_id
+
+    def create_worker_retry(
+        self, original_id: str, spec: TaskSpec, status: str, *, root_budget: dict[str, int],
+    ) -> str:
+        """Admit one successor per attempt and charge its original root on commit."""
+        with self.transaction(immediate=True) as conn:
+            source = self.get_task(original_id)
+            if source is None:
+                raise KeyError(original_id)
+            if source["status"] not in TERMINAL_STATUSES:
+                raise PolicyError(f"Retry requires a terminal task (current status={source['status']})")
+            if conn.execute(
+                "SELECT 1 FROM events WHERE task_id=? AND event_type='worker.retried' LIMIT 1", (original_id,),
+            ).fetchone():
+                raise PolicyError(f"Worker {original_id} has already been retried")
+
+            # The scheduler uses these edges to select a review's execution worktree.
+            # A history purge can remove an edge still named in the saved spec.
+            dependencies = self.dependencies(original_id)
+            if set(spec.dependencies).difference(dependencies):
+                raise PolicyError("Cannot retry because an original dependency is no longer available")
+            spec.dependencies = list(dict.fromkeys([*spec.dependencies, *dependencies]))
+            if spec.kind == "review" and conn.execute(
+                """
+                SELECT 1 FROM dependencies d JOIN tasks t ON t.id=d.depends_on
+                WHERE d.task_id=? AND t.kind='execute' AND t.status='completed'
+                  AND COALESCE(t.worktree_path,'')='' LIMIT 1
+                """,
+                (original_id,),
+            ).fetchone():
+                raise PolicyError("Cannot retry review because its execution worktree was not recorded")
+
+            root_id = str(source["root_id"] or original_id)
+            spec.root_id = root_id
+            budget = self.ensure_root_budget(root_id, **root_budget)
+            if budget["attempts_used"] >= budget["max_attempts"]:
+                raise PolicyError("Root task attempt budget exhausted")
+            now = utc_now()
+            charged = conn.execute(
+                """UPDATE root_budgets SET retries_used=retries_used+1,updated_at=?
+                   WHERE root_id=? AND retries_used < max_retries""",
+                (now, root_id),
+            )
+            if charged.rowcount != 1:
+                raise PolicyError("Root task retry budget exhausted")
+
+            # Legacy roots acquire their Run only when the retry is admitted.
+            conn.execute(
+                """INSERT INTO runs(id,objective,workspace,created_at,updated_at) VALUES(?,?,?,?,?)
+                   ON CONFLICT(id) DO NOTHING""",
+                (root_id, source["objective"], source["workspace"], now, now),
+            )
+            if not source["root_id"]:
+                original_spec = json.loads(source["spec_json"])
+                original_spec["root_id"] = root_id
                 conn.execute(
-                    """
-                    INSERT INTO tasks(
-                        id,root_id,parent_id,name,kind,objective,workspace,model,
-                        reasoning_effort,sandbox,mode,status,priority,timeout_seconds,
-                        spec_json,created_at
-                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                    """,
-                    (
-                        task_id, root_id, spec.parent_id, spec.name, spec.kind, spec.objective,
-                        spec.workspace, spec.model, spec.reasoning_effort, spec.sandbox, spec.mode,
-                        status, priority, spec.timeout_seconds, json.dumps(payload, ensure_ascii=False), now,
-                    ),
+                    "UPDATE tasks SET root_id=?,spec_json=? WHERE id=?",
+                    (root_id, json.dumps(original_spec, ensure_ascii=False), original_id),
                 )
-                for dependency in spec.dependencies:
-                    conn.execute(
-                        "INSERT INTO dependencies(task_id,depends_on) VALUES(?,?)",
-                        (task_id, dependency),
-                    )
-        for task_id, _, spec, status, _, _ in prepared:
-            self.add_event(task_id, "task.created", {"status": status, "kind": spec.kind})
-        return [task_id for task_id, *_ in prepared]
+            task_id = self._insert_task(conn, spec, status, source["priority"], now)
+            self._insert_event(conn, original_id, "worker.retried", {"retry_task_id": task_id, "agent": spec.harness}, now)
+            self._insert_event(conn, task_id, "worker.retry_of", {"original_task_id": original_id}, now)
+        if status == "awaiting_approval":
+            self._notify_run_task_event(task_id, status)
+        return task_id
 
     def ensure_root_budget(
         self,
@@ -713,9 +871,16 @@ class TaskStore:
         """
         targets = tuple(sorted(statuses or TERMINAL_STATUSES))
         placeholders = ",".join("?" for _ in targets)
+        terminal = tuple(sorted(TERMINAL_STATUSES))
+        terminal_marks = ",".join("?" for _ in terminal)
         with self.transaction(immediate=True) as conn:
             rows = conn.execute(
-                f"SELECT id FROM tasks WHERE status IN ({placeholders})", targets
+                f"""SELECT id FROM tasks WHERE status IN ({placeholders})
+                    AND id NOT IN (
+                        SELECT d.depends_on FROM dependencies d JOIN tasks child ON child.id=d.task_id
+                        WHERE child.status NOT IN ({terminal_marks})
+                    )""",
+                (*targets, *terminal),
             ).fetchall()
             ids = [str(row[0]) for row in rows]
             if not ids:
@@ -843,6 +1008,8 @@ class TaskStore:
         values.append(task_id)
         self._connection().execute(f"UPDATE tasks SET {','.join(fields)} WHERE id=?", values)
         self.add_event(task_id, f"task.{status}", {"error": error} if error else {})
+        if status in TERMINAL_STATUSES or status == "awaiting_approval":
+            self._notify_run_task_event(task_id, status, result=result, error=error)
 
     def set_pid(self, task_id: str, pid: int) -> None:
         self._connection().execute("UPDATE tasks SET pid=? WHERE id=?", (pid, task_id))
@@ -955,6 +1122,7 @@ class TaskStore:
         )
         if cur.rowcount:
             self.add_event(task_id, "native.subagent_completed", {"status": status, "error": error})
+            self._notify_run_task_event(task_id, status, result=result, error=error)
         return bool(cur.rowcount)
 
     def requeue_expired_native_dispatches(self) -> int:
@@ -980,6 +1148,7 @@ class TaskStore:
         )
         if cur.rowcount:
             self.add_event(task_id, "task.approved", {})
+            self._notify_run_decision(task_id, "approved", "Approval granted; worker queued.")
         return bool(cur.rowcount)
 
     def cancel(self, task_id: str) -> bool:
@@ -989,6 +1158,7 @@ class TaskStore:
         )
         if cur.rowcount:
             self.add_event(task_id, "task.cancel_requested", {})
+            self._notify_run_task_event(task_id, "cancelled", error="Cancelled by user or coordinator")
         return bool(cur.rowcount)
 
     def is_cancelled(self, task_id: str) -> bool:
@@ -1071,3 +1241,282 @@ class TaskStore:
             "SELECT 1 FROM tasks WHERE status IN ('queued','starting','running') LIMIT 1"
         ).fetchone()
         return row is not None
+
+    # ================= Orca-style Runs & Inbox Messages =================
+
+    @staticmethod
+    def _decode_run(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        try:
+            item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            item["metadata"] = {}
+        return item
+
+    @staticmethod
+    def _decode_run_message(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        try:
+            item["payload"] = json.loads(item.pop("payload_json") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            item["payload"] = {}
+        return item
+
+    def create_run(
+        self,
+        objective: str,
+        workspace: str,
+        *,
+        metadata: dict[str, Any] | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        rid = run_id or f"run-{uuid.uuid4().hex[:12]}"
+        now = utc_now()
+        encoded_meta = json.dumps(metadata or {}, ensure_ascii=False)
+        with self.transaction(immediate=True) as conn:
+            conn.execute(
+                """
+                INSERT INTO runs(id,objective,workspace,status,metadata_json,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?)
+                """,
+                (rid, objective.strip(), workspace, "active", encoded_meta, now, now),
+            )
+            row = conn.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+        assert row is not None
+        return self._decode_run(row)
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        row = self._connection().execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        return self._decode_run(row) if row else None
+
+    def list_runs(self, status: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        where = "WHERE status=?" if status else ""
+        with self.transaction() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM runs {where} ORDER BY updated_at DESC, created_at DESC LIMIT ?",
+                (status, limit) if status else (limit,),
+            ).fetchall()
+            runs = [self._decode_run(row) for row in rows]
+            for run in runs:
+                run["counts"] = self.run_task_counts(run["id"])
+                run["unread_messages"] = self.unread_run_message_count(run["id"])
+        return runs
+
+    def run_task_counts(self, run_id: str) -> dict[str, int]:
+        counts = dict.fromkeys(("queued", "running", "awaiting_approval", "completed", "failed", "total"), 0)
+        rows = self._connection().execute(
+            "SELECT status, COUNT(*) FROM tasks WHERE root_id=? GROUP BY status", (run_id,),
+        )
+        for status, count in rows:
+            if status in {"queued", "awaiting_approval", "completed"}:
+                bucket = status
+            elif status in TERMINAL_STATUSES:
+                bucket = "failed"
+            else:
+                bucket = "running"
+            counts[bucket] += count
+            counts["total"] += count
+        return counts
+
+    def unread_run_message_count(self, run_id: str) -> int:
+        row = self._connection().execute(
+            "SELECT COUNT(*) FROM run_messages WHERE run_id=? AND read_at IS NULL", (run_id,),
+        ).fetchone()
+        return int(row[0])
+
+    def run_check_snapshot(self, run_id: str, *, peek: bool, include_read: bool) -> dict[str, Any]:
+        """Commit the Run status and read its receipt from one consistent snapshot."""
+        with self.transaction(immediate=True) as conn:
+            run = self.get_run(run_id)
+            if not run:
+                raise KeyError(run_id)
+            counts = self.run_task_counts(run_id)
+            done = counts["total"] > 0 and counts["completed"] + counts["failed"] == counts["total"]
+            status = run["status"]
+            if counts["total"] and status in {"active", "completed"}:
+                status = "completed" if done else "active"
+                if status != run["status"]:
+                    self.update_run_status(run_id, status)
+            workers = self.list_tasks(root_id=run_id, limit=200)
+            gates = conn.execute(
+                """SELECT id,name,workspace,spec_json FROM tasks WHERE root_id=? AND status='awaiting_approval'
+                   ORDER BY created_at DESC""",
+                (run_id,),
+            ).fetchall() if counts["awaiting_approval"] else []
+            messages = self._read_run_messages(
+                conn, run_id, unread_only=not include_read, limit=100 if include_read else 50, mark_read=not peek,
+            )
+        return {
+            "status": status, "done": done, "counts": counts, "workers": workers,
+            "pending_gates": [dict(row) for row in gates], "messages": messages,
+        }
+
+    def update_run_status(self, run_id: str, status: str) -> bool:
+        if status not in {"active", "completed", "closed"}:
+            raise ValueError(f"Invalid run status: {status}")
+        cur = self._connection().execute(
+            "UPDATE runs SET status=?,updated_at=? WHERE id=?",
+            (status, utc_now(), run_id),
+        )
+        return bool(cur.rowcount)
+
+    def add_run_message(
+        self,
+        run_id: str,
+        *,
+        sender: str,
+        msg_type: str,
+        body: str,
+        task_id: str | None = None,
+        recipient: str = "coordinator",
+        subject: str = "",
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        now = utc_now()
+        encoded = json.dumps(payload or {}, ensure_ascii=False)
+        with self.transaction(immediate=True) as conn:
+            exists = conn.execute("SELECT 1 FROM runs WHERE id=?", (run_id,)).fetchone()
+            if not exists:
+                raise KeyError(run_id)
+            cur = conn.execute(
+                """
+                INSERT INTO run_messages(
+                    run_id,task_id,sender,recipient,msg_type,subject,body,payload_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?)
+                """,
+                (run_id, task_id, sender, recipient, msg_type, subject, body, encoded, now),
+            )
+            conn.execute("UPDATE runs SET updated_at=? WHERE id=?", (now, run_id))
+            row = conn.execute("SELECT * FROM run_messages WHERE id=?", (int(cur.lastrowid),)).fetchone()
+        assert row is not None
+        return self._decode_run_message(row)
+
+    def list_run_messages(
+        self,
+        run_id: str,
+        *,
+        unread_only: bool = False,
+        limit: int = 50,
+        mark_read: bool = False,
+    ) -> list[dict[str, Any]]:
+        with self.transaction(immediate=mark_read) as conn:
+            return self._read_run_messages(conn, run_id, unread_only=unread_only, limit=limit, mark_read=mark_read)
+
+    def _read_run_messages(
+        self, conn: sqlite3.Connection, run_id: str, *, unread_only: bool, limit: int, mark_read: bool,
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        clause = "WHERE run_id=? AND read_at IS NULL" if unread_only else "WHERE run_id=?"
+        rows = conn.execute(
+            f"SELECT * FROM run_messages {clause} ORDER BY id ASC LIMIT ?",
+            (run_id, limit),
+        ).fetchall()
+        messages = [self._decode_run_message(row) for row in rows]
+        if mark_read:
+            ids = [msg["id"] for msg in messages if msg["read_at"] is None]
+            if ids:
+                now = utc_now()
+                marks = ",".join("?" for _ in ids)
+                conn.execute(f"UPDATE run_messages SET read_at=? WHERE id IN ({marks})", (now, *ids))
+                for msg in messages:
+                    if msg["read_at"] is None:
+                        msg["read_at"] = now
+        return messages
+
+    def _notify_run_task_event(
+        self,
+        task_id: str,
+        status: str,
+        *,
+        result: dict[str, Any] | None = None,
+        error: str | None = None,
+    ) -> None:
+        conn = self._connection()
+        row = conn.execute(
+            "SELECT id,root_id,name,kind,objective,spec_json,result_json,error,worktree_path FROM tasks WHERE id=?",
+            (task_id,),
+        ).fetchone()
+        if not row or not row["root_id"]:
+            return
+        run_id = str(row["root_id"])
+        if not conn.execute("SELECT 1 FROM runs WHERE id=?", (run_id,)).fetchone():
+            return
+        spec: dict[str, Any] = {}
+        try:
+            spec = json.loads(row["spec_json"] or "{}")
+        except (TypeError, json.JSONDecodeError):
+            spec = {}
+        meta = spec.get("metadata") if isinstance(spec.get("metadata"), dict) else {}
+        title = str(meta.get("title") or row["name"] or task_id)
+        if status == "awaiting_approval":
+            body = f"Write worker '{title}' is awaiting approval before modifying workspace."
+            self.add_run_message(
+                run_id,
+                task_id=task_id,
+                sender=f"worker:{task_id}",
+                msg_type="gate",
+                subject=f"Approval needed: {title}",
+                body=body,
+                payload={
+                    "task_id": task_id,
+                    "title": title,
+                    "status": status,
+                    "approval_id": spec.get("approval_id"),
+                    "scope_digest": spec.get("approval_scope_digest"),
+                },
+            )
+            return
+        parsed_result = result
+        if parsed_result is None and row["result_json"]:
+            try:
+                parsed_result = json.loads(row["result_json"])
+            except (TypeError, json.JSONDecodeError):
+                parsed_result = None
+        summary = ""
+        changed_files: list[str] = []
+        if isinstance(parsed_result, dict):
+            summary = str(parsed_result.get("summary") or "").strip()
+            raw_files = parsed_result.get("changed_files")
+            if isinstance(raw_files, list):
+                changed_files = [str(item) for item in raw_files[:20]]
+        if not summary:
+            summary = str(error or row["error"] or f"Worker finished with status: {status}")
+        if len(summary) > 400:
+            summary = summary[:397] + "..."
+        outcome = "succeeded" if status == "completed" else "failed"
+        self.add_run_message(
+            run_id,
+            task_id=task_id,
+            sender=f"worker:{task_id}",
+            msg_type="worker_done",
+            subject=f"{title}: {status}",
+            body=summary,
+            payload={
+                "task_id": task_id,
+                "title": title,
+                "status": status,
+                "outcome": outcome,
+                "changed_files": changed_files,
+                "worktree_path": row["worktree_path"],
+                "error": error or row["error"],
+            },
+        )
+
+    def _notify_run_decision(self, task_id: str, decision: str, body: str) -> None:
+        conn = self._connection()
+        row = conn.execute("SELECT root_id,name FROM tasks WHERE id=?", (task_id,)).fetchone()
+        if not row or not row["root_id"]:
+            return
+        run_id = str(row["root_id"])
+        if not conn.execute("SELECT 1 FROM runs WHERE id=?", (run_id,)).fetchone():
+            return
+        self.add_run_message(
+            run_id,
+            task_id=task_id,
+            sender="gate",
+            msg_type="decision",
+            subject=f"Gate {decision}: {row['name'] or task_id}",
+            body=body,
+            payload={"task_id": task_id, "decision": decision},
+        )

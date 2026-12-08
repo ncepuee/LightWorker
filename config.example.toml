@@ -20,16 +20,22 @@ cache_min_warm_samples = 20
 cache_config_scope = "lightworker.cache.default.v1"
 cache_tool_contract = "codex.exec.v1"
 allow_dirty_worktree_source = false
+# Web and CLI approvals are available to the user. Letting MCP coordinators approve write tasks is opt-in.
+allow_coordinator_gate_approve = false
 # Off by default: heuristic redaction cannot guarantee arbitrary secrets are removed.
 retain_redacted_raw_results = false
 codex_command = "codex"
 codex_ignore_user_config = false
+# Optional DSH CLI override: `lightworker mcp-install --target dsh` generates a
+# configuration-only DeepSeek Harness plugin package, and the `dsh` worker
+# harness runs `dsh headless --json` one-shot tasks.
+# dsh_command = "dsh"
 default_gateway = "opencodex"
 # For an isolated CLIProxyAPI/OpenCodex worker, set true and configure both fields below.
 # codex_ignore_user_config = true
 # Default worker harness: codex, zcode, or any built-in/custom agent profile
-# (claude, cursor, gemini, opencode, aider, goose, amp, copilot, kimi, qwen,
-# droid, antigravity, crush, pi, grok, continue, rovo, …).
+# (claude, cursor, opencode, aider, goose, amp, copilot, kimi, qwen,
+# droid, antigravity, crush, pi, grok, continue, rovo, dsh, …).
 # worker_harness = "codex"
 # zcode_command = "zcode"
 # Usually unnecessary: standard install paths are auto-detected on Windows
@@ -48,7 +54,7 @@ codex_sandbox_network_access = false
 #
 # Read-only tasks (explore/review/plan) run in the ORIGINAL workspace, so a
 # profile accepts them only when readonly_args make the CLI itself read-only
-# (built-ins: claude, cursor, opencode, aider, pi, codex-cli). Other CLIs are
+# (for example: claude, opencode, aider, pi, codex-cli, dsh). Other CLIs are
 # limited to execute tasks in an isolated worktree unless you set
 # allow_unenforced_readonly = true, which relies on the prompt alone.
 #
@@ -60,7 +66,7 @@ codex_sandbox_network_access = false
 # disposable machine. Never enabled by default.
 # [agents.claude]
 # allow_auto_permissions = false
-# [agents.gemini]
+# [agents.goose]
 # allow_unenforced_readonly = false
 # [agents.mybot]
 # command = "mybot"

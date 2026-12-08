@@ -45,6 +45,7 @@ MCP: `list_orchestration_templates`, `get_orchestration_template`, `run_orchestr
 | `supervisor_specialists` | hierarchical | fixed_dag | ADK coordinator + specialists |
 | `debate_council` | collaborative | fixed_dag | Council / diversity fan-out + judge (Mass family) |
 | `blackboard_probes` | collaborative | fixed_dag | Google blackboard multi-agent discovery |
+| `paper_orchestra` | collaborative | fixed_dag | Google Cloud AI Research PaperOrchestra (arXiv:2604.05018) |
 
 ## Pattern map (research → LightWorker)
 
@@ -75,6 +76,9 @@ Volunteers post partitioned findings; a solver reads the board and resolves. Fit
 ### 9. Mass-guided topology choice
 Instead of inventing ad-hoc graphs, the planner must pick among known families (pipeline, fan-out+join, supervisor, generate→review) per Mass design principles: optimize local roles, then topology, then global instructions.
 
+### 10. PaperOrchestra (Research Writing DAG)
+Diamond pipeline from Google Cloud AI Research (`arXiv:2604.05018`): `outline` → parallel (`literature_review` + `plotting_visuals`) → `section_writing` → `content_refinement`. Built for turning raw ideas, experimental logs, and conference templates into publication-ready manuscripts or technical reports.
+
 ## Choosing a template
 
 | Situation | Prefer |
@@ -84,6 +88,7 @@ Instead of inventing ad-hoc graphs, the planner must pick among known families (
 | Need a quality gate | `generate_review` or `iterative_refine` |
 | Want multi-harness opinions | `debate_council` |
 | Evidence is domain-partitioned | `blackboard_probes` |
+| Research paper / long-form report with lit & plots | `paper_orchestra` |
 
 ## Implementation notes
 

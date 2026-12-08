@@ -3,18 +3,30 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import Request
 
 from .agent_profiles import readonly_unsupported_message
 from .approval import stamp_approval, verify_approval
+from .auth import (
+    AuthStatusCache,
+    antigravity_status,
+    install_antigravity_mcp,
+    launch_oauth_login,
+    switch_ocx_account,
+)
 from .cache import configure_task_cache
-from .config import Config, resolve_executable
+from .codex_integration import codex_status, install_codex_mcp
+from .grok_integration import grok_status, install_grok_mcp
+from .opencode_integration import opencode_status, install_opencode_mcp
+from .workbuddy_integration import workbuddy_status, install_workbuddy_mcp
+from .config import Config, find_default_antigravity_cli_path, resolve_executable
+from .gateway_http import open_gateway_request
+from .dsh_integration import dsh_status, prepare_dsh_bundle
 from .models import TaskSpec, public_task
 from .orchestration_templates import (
     expand_template_tasks,
@@ -23,6 +35,7 @@ from .orchestration_templates import (
     template_plan_metadata,
 )
 from .policy import PolicyError, topological_order, validate_plan, validate_task
+from .runs import RunCoordinator
 from .scheduler import Scheduler
 from .store import TaskStore
 from .worker import CodexWorker, GenericCliWorker, ZCodeWorker
@@ -33,6 +46,8 @@ class LightWorkerService:
         self.cfg = cfg
         self.store = store
         self.scheduler = scheduler
+        self.runs = RunCoordinator(self)
+        self.auth_cache = AuthStatusCache()
 
     def _validate_harness_choice(self, harness: str) -> None:
         allowed = self.cfg.known_harnesses()
@@ -52,7 +67,7 @@ class LightWorkerService:
             {
                 "name": "codex",
                 "command": self.cfg.codex_command,
-                "description": "OpenAI Codex CLI with LightWorker gateway injection",
+                "description": "OpenAI Codex CLI with structured results and optional gateway routing",
                 "gatewayless": False,
                 "specialized": True,
                 "enabled": True,
@@ -71,9 +86,18 @@ class LightWorkerService:
         for name in sorted(self.cfg.agent_profiles):
             profile = self.cfg.agent_profiles[name]
             worker = GenericCliWorker(self.cfg, profile)
-            rows.append({
+            item = {
                 **profile.to_public_dict(available=worker.available() if profile.enabled else False),
-            })
+            }
+            if name == "antigravity":
+                cli_path, cli_kind = find_default_antigravity_cli_path()
+                item["cli_kind"] = cli_kind
+                item["cli_path"] = cli_path
+                if cli_kind == "agentapi":
+                    item["description"] = "Google Antigravity (Native agentapi)"
+                elif cli_kind == "language_server":
+                    item["description"] = "Google Antigravity (Native Desktop)"
+            rows.append(item)
         return rows
 
     @staticmethod
@@ -739,7 +763,7 @@ class LightWorkerService:
 
     def cache_metrics(
         self,
-        model: str | None = "deepseek/deepseek-v4-flash",
+        model: str | None = None,
         gateway: str | None = None,
         window_seconds: int | None = None,
     ) -> dict[str, Any]:
@@ -793,11 +817,26 @@ class LightWorkerService:
         }
         return metrics
 
+    def approve_from_coordinator(
+        self,
+        task_id: str,
+        approval_id: str | None = None,
+        scope_digest: str | None = None,
+    ) -> dict[str, Any]:
+        if self.cfg.allow_coordinator_gate_approve is not True:
+            raise PolicyError(
+                "Coordinator gate approval is disabled by default. Approve the task in the Web UI or with "
+                "`lightworker approve`, or explicitly set allow_coordinator_gate_approve = true."
+            )
+        return self.approve(task_id, approval_id, scope_digest, actor="mcp_coordinator")
+
     def approve(
         self,
         task_id: str,
         approval_id: str | None = None,
         scope_digest: str | None = None,
+        *,
+        actor: str = "local_user",
     ) -> dict[str, Any]:
         row = self.store.get_task(task_id)
         if not row or row["status"] != "awaiting_approval":
@@ -812,7 +851,7 @@ class LightWorkerService:
         self.store.add_event(task_id, "approval.granted", {
             "approval_id": spec.approval_id,
             "scope_digest": spec.approval_scope_digest,
-            "actor": "local_user",
+            "actor": actor,
         })
         self.store.add_event(task_id, "worker.dispatch.accepted", {
             "status": "queued",
@@ -945,27 +984,99 @@ class LightWorkerService:
         self.store.add_event(new_id, "worker.escalation_created", {"from_task_id": task_id, "profile": selected.profile})
         return {"task_id": new_id, "status": "queued", "escalation_of": task_id, "profile": selected.profile}
 
+    def auth_status(self, *, force: bool = False) -> dict[str, Any]:
+        """Return unified non-secret OAuth status across local CLIs and OpenCodex."""
+        return self.auth_cache.get(
+            self.cfg,
+            self._harness_doctor(),
+            zcode_provider=self._zcode_provider_status(),
+            force=force,
+        )
+
+    def auth_login(
+        self,
+        target: str,
+        *,
+        source: str = "cli",
+        account_id: str | None = None,
+        reauth: bool = False,
+        device: bool = False,
+        dry_run: bool = False,
+        interactive_current_tty: bool = False,
+    ) -> dict[str, Any]:
+        result = launch_oauth_login(
+            target,
+            cfg=self.cfg,
+            source=source,
+            account_id=account_id,
+            reauth=reauth,
+            device=device,
+            dry_run=dry_run,
+            interactive_current_tty=interactive_current_tty,
+        )
+        self.auth_cache.invalidate()
+        return result
+
+    def auth_use(self, provider: str, account_id: str, *, dry_run: bool = False) -> dict[str, Any]:
+        result = switch_ocx_account(provider, account_id, dry_run=dry_run)
+        self.auth_cache.invalidate()
+        return result
+
+    def models_overview(self, *, discover_live: bool = False) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "defaults": dict(self.cfg.model_defaults),
+            "allowed_models": list(self.cfg.allowed_models),
+            "synced_models": list(self.cfg.synced_models),
+            "effective_allowed_models": list(self.cfg.effective_allowed_models()),
+            "synced_models_updated_at": self.cfg.synced_models_updated_at,
+            "synced_models_sources": list(self.cfg.synced_models_sources),
+        }
+        if discover_live:
+            payload["live"] = self.cfg.discover_live_models()
+        return payload
+
+    def sync_models(self, *, action: str = "sync") -> dict[str, Any]:
+        if action == "clear":
+            res = self.cfg.clear_synced_models()
+            return {**res, **self.models_overview(discover_live=False)}
+        if action != "sync":
+            raise ValueError(f"Unsupported models sync action: {action!r}")
+        res = self.cfg.sync_live_models()
+        return {**res, **self.models_overview(discover_live=False)}
+
+    def configure_antigravity_mcp(self, *, lite: bool = True, remove: bool = False) -> dict[str, Any]:
+        result = install_antigravity_mcp(self.cfg, lite=lite, remove=remove)
+        self.auth_cache.invalidate()
+        return result
+
+    def configure_codex_mcp(self, *, lite: bool = True, remove: bool = False) -> dict[str, Any]:
+        result = install_codex_mcp(self.cfg, lite=lite, remove=remove)
+        self.auth_cache.invalidate()
+        return result
+
+    def configure_grok_mcp(self, *, lite: bool = True, remove: bool = False) -> dict[str, Any]:
+        result = install_grok_mcp(self.cfg, lite=lite, remove=remove)
+        self.auth_cache.invalidate()
+        return result
+
+    def configure_opencode_mcp(self, *, lite: bool = True, remove: bool = False) -> dict[str, Any]:
+        result = install_opencode_mcp(self.cfg, lite=lite, remove=remove)
+        self.auth_cache.invalidate()
+        return result
+
+    def configure_workbuddy_mcp(self, *, lite: bool = True, remove: bool = False) -> dict[str, Any]:
+        result = install_workbuddy_mcp(self.cfg, lite=lite, remove=remove)
+        self.auth_cache.invalidate()
+        return result
+
+    def configure_dsh_bundle(self, *, lite: bool = True, remove: bool = False) -> dict[str, Any]:
+        result = prepare_dsh_bundle(self.cfg, lite=lite, remove=remove)
+        self.auth_cache.invalidate()
+        return result
+
     def doctor(self) -> dict[str, Any]:
-        codex_path = resolve_executable(self.cfg.codex_command)
-        version = None
-        if codex_path:
-            prefix = [codex_path]
-            path = Path(codex_path)
-            if path.suffix.lower() == ".cmd":
-                script = path.parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
-                node = path.parent / "node.exe"
-                node_command = str(node) if node.exists() else resolve_executable("node")
-                if script.exists() and node_command:
-                    prefix = [node_command, str(script)]
-            result = subprocess.run(
-                [*prefix, "--version"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=False,
-            )
-            version = (result.stdout or result.stderr).strip().splitlines()[0]
+        codex = codex_status(self.cfg)
+        codex_path = codex["cli_path"]
 
         def port_open(port: int) -> bool:
             try:
@@ -994,8 +1105,8 @@ class LightWorkerService:
                     if credential:
                         headers["Authorization"] = f"Bearer {credential}"
                     try:
-                        opener = build_opener(ProxyHandler({}))
-                        with opener.open(Request(f"{gateway.base_url.rstrip('/')}/models", headers=headers), timeout=0.8) as response:
+                        request = Request(f"{gateway.base_url.rstrip('/')}/models", headers=headers)
+                        with open_gateway_request(request, timeout=0.8, bypass_proxy=True) as response:
                             api_reachable = 200 <= response.status < 300
                     except (HTTPError, URLError, OSError, ValueError):
                         api_reachable = False
@@ -1038,7 +1149,8 @@ class LightWorkerService:
             "home": str(self.cfg.home),
             "database": str(self.cfg.db_path),
             "codex_path": codex_path,
-            "codex_version": version,
+            "codex_version": codex["cli_version"],
+            "codex": codex,
             "worker_harness": self.cfg.worker_harness,
             "harnesses": self._harness_doctor(),
             "zcode_path": resolve_executable(self.cfg.zcode_command) if not self.cfg.zcode_cli_path else str(Path(self.cfg.zcode_cli_path).expanduser()),
@@ -1049,6 +1161,15 @@ class LightWorkerService:
             "gateways": gateways,
             "default_gateway": self.cfg.default_gateway if self.cfg.gateways else "legacy",
             "allowed_models": list(self.cfg.allowed_models),
+            "synced_models": list(self.cfg.synced_models),
+            "effective_allowed_models": list(self.cfg.effective_allowed_models()),
+            "synced_models_updated_at": self.cfg.synced_models_updated_at,
+            "synced_models_sources": list(self.cfg.synced_models_sources),
+            "antigravity": antigravity_status(self.cfg),
+            "dsh": dsh_status(self.cfg),
+            "grok": grok_status(self.cfg),
+            "opencode": opencode_status(self.cfg),
+            "workbuddy": workbuddy_status(self.cfg),
             "worker_profiles": [
                 {
                     "name": profile.name,

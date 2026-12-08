@@ -30,7 +30,7 @@ def test_automatic_model_routing_uses_flash_only_for_low_effort(tmp_path: Path) 
     )
 
     assert service.task(low["task_id"])["model"] == "deepseek/deepseek-v4-flash"
-    assert service.task(high["task_id"])["model"] == "gpt-5.6-sol"
+    assert service.task(high["task_id"])["model"] == "gpt-6.2-sol"
 
 
 def test_execute_without_profile_routes_to_cost_efficient_executor(tmp_path: Path) -> None:
@@ -46,7 +46,7 @@ def test_execute_without_profile_routes_to_cost_efficient_executor(tmp_path: Pat
         }
     )
 
-    assert service.task(task["task_id"])["model"] == "gpt-5.6-luna"
+    assert service.task(task["task_id"])["model"] == "gpt-6.2-astra"
     assert task["status"] == "awaiting_approval"
 
 
@@ -80,14 +80,14 @@ def test_review_without_profile_keeps_reasoning_default(tmp_path: Path) -> None:
         }
     )
 
-    assert service.task(task["task_id"])["model"] == "gpt-5.6-sol"
+    assert service.task(task["task_id"])["model"] == "gpt-6.2-sol"
 
 
 def test_executor_profile_is_luna_max_and_execute_only(tmp_path: Path) -> None:
     cfg = Config(home=tmp_path)
 
     selected = cfg.resolve_profile("executor", kind="execute")
-    assert selected.model == "gpt-5.6-luna"
+    assert selected.model == "gpt-6.2-astra"
     assert selected.reasoning_effort == "max"
 
     with pytest.raises(ValueError, match="does not allow task kind"):

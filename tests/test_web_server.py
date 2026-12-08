@@ -6,7 +6,12 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from lightworker import __version__
+import pytest
+
+from lightworker import __version__, dsh_integration
+from lightworker.config import Config
+from lightworker.service import LightWorkerService
+from lightworker.store import TaskStore
 from lightworker.web_server import create_http_server, host_allowed
 
 
@@ -123,6 +128,12 @@ def test_web_health_static_and_mutation_token():
             assert response.headers.get_content_type() == "image/png"
             assert response.read(8) == b"\x89PNG\r\n\x1a\n"
 
+        for icon in ("antigravity-icon.svg", "codex-icon.svg", "deepseek-icon.svg", "cursor-icon.svg"):
+            assert f'src="/{icon}"' in html
+            with urlopen(f"{base}/{icon}", timeout=2) as response:
+                assert response.headers.get_content_type() == "image/svg+xml"
+                assert response.read() == (static_root / icon).read_bytes()
+
         try:
             request_json(
                 f"{base}/api/orchestrate",
@@ -187,6 +198,40 @@ def test_web_health_static_and_mutation_token():
         )
         assert status == 200
         assert payload["approval_id"] == "approval-test"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_web_dsh_bundle_route_requires_token_and_creates_bundle(tmp_path, monkeypatch):
+    monkeypatch.setenv("DSH_HOME", str(tmp_path / "dsh-home"))
+    monkeypatch.setenv("DSH_PROFILE_DIR", str(tmp_path / "dsh-profile"))
+    monkeypatch.setattr(dsh_integration, "dsh_cli_path", lambda command: None)
+
+    cfg = Config(home=tmp_path / "state")
+    cfg.ensure_dirs()
+    service = LightWorkerService(cfg, TaskStore(cfg.db_path), None)  # type: ignore[arg-type]
+    server = create_http_server("127.0.0.1", 0, service, "dsh-token", cfg.package_root / "web")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/api/integrations/dsh/bundle"
+    try:
+        with pytest.raises(HTTPError) as error:
+            request_json(url, method="POST", body={})
+        # The shared token middleware reports unauthorized mutations as 403.
+        assert error.value.code in {401, 403}
+
+        with pytest.raises(HTTPError) as error:
+            request_json(url, method="POST", token="dsh-token", body={"lite": "false"})
+        assert error.value.code == 400
+
+        status, payload = request_json(url, method="POST", token="dsh-token", body={"lite": True})
+        assert status == 200
+        assert payload["action"] in {"created", "updated", "unchanged"}
+        bundle_dir = Path(payload["bundle_path"])
+        assert bundle_dir.is_dir()
+        assert bundle_dir == dsh_integration.dsh_bundle_dir(cfg)
     finally:
         server.shutdown()
         server.server_close()

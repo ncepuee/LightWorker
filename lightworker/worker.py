@@ -12,9 +12,20 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .agent_profiles import AgentProfile, is_gatewayless_harness, readonly_unsupported_message
+from .agent_profiles import (
+    AgentProfile,
+    is_antigravity_agentapi,
+    is_gatewayless_harness,
+    readonly_unsupported_message,
+)
 from .cache import PROMPT_PROTOCOL_VERSION
-from .config import Config, GatewayConfig, resolve_executable
+from .codex_integration import codex_command_prefix, codex_worker_overrides
+from .config import (
+    Config,
+    GatewayConfig,
+    find_default_antigravity_cli_path,
+    resolve_executable,
+)
 from .models import RunResult, TaskSpec
 
 
@@ -71,7 +82,10 @@ def build_worker_environment(
     if gateway.name == "legacy" and not cfg.gateways:
         environment = os.environ.copy()
     else:
-        allowed = {*_SAFE_WORKER_ENV, *(value.upper() for value in cfg.worker_env_allowlist)}
+        # Resolve MCP overrides against the same Codex home the child will load.
+        allowed = {"CODEX_HOME", *_SAFE_WORKER_ENV, *(value.upper() for value in cfg.worker_env_allowlist)}
+        if not gateway.base_url and not gateway.api_key_env:
+            allowed.update(("OPENAI_API_KEY", "CODEX_API_KEY"))
         environment = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     if cfg.codex_ignore_user_config:
         isolated_codex_home = cfg.home / "codex-home"
@@ -90,7 +104,7 @@ def build_worker_environment(
             raise ValueError(f"Credential environment variable is not configured for gateway {gateway.name}")
         environment[gateway.api_key_env] = credential
         environment["OPENAI_API_KEY"] = credential
-    elif "OPENAI_API_KEY" not in environment:
+    elif gateway.base_url and "OPENAI_API_KEY" not in environment:
         # Local gateway providers (e.g. opencodex) accept any non-empty key.
         environment["OPENAI_API_KEY"] = "sk-local-placeholder"
     environment.update({
@@ -178,6 +192,15 @@ def gateway_codex_args(gateway: GatewayConfig) -> list[str]:
         "--config", f'model_providers.{provider_id}.wire_api="responses"',
         "--config", f'model_providers.{provider_id}.supports_websockets=false',
     ]
+
+
+def _codex_exec_args(cwd: str | Path, options: list[str]) -> list[str]:
+    args = []
+    if "--ignore-user-config" not in options:
+        args.extend(codex_worker_overrides())
+    if "--skip-git-repo-check" not in options and not (Path(cwd) / ".git").exists():
+        args.append("--skip-git-repo-check")
+    return args
 
 
 def redact_value(value: Any) -> Any:
@@ -610,20 +633,10 @@ class CodexWorker:
         self.cfg = cfg
 
     def available(self) -> bool:
-        return resolve_executable(self.cfg.codex_command) is not None
+        return self._command_prefix() is not None
 
     def _command_prefix(self) -> list[str] | None:
-        executable = resolve_executable(self.cfg.codex_command)
-        if not executable:
-            return None
-        path = Path(executable)
-        if os.name == "nt" and path.suffix.lower() == ".cmd":
-            script = path.parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
-            node = path.parent / "node.exe"
-            node_command = str(node) if node.exists() else resolve_executable("node")
-            if script.exists() and node_command:
-                return [node_command, str(script)]
-        return [executable]
+        return codex_command_prefix(self.cfg.codex_command)
 
     def run(
         self,
@@ -649,7 +662,11 @@ class CodexWorker:
             gateway = self.cfg.gateway_config(legacy_route.gateway)
             effective_model = legacy_route.upstream_model
         resolved_cwd = str(Path(cwd).resolve())
-        use_output_schema = bool(getattr(gateway, "supports_output_schema", True))
+        # The plan schema has optional routing fields. Native strict output
+        # requires every property, so supply that schema in the planner prompt.
+        use_output_schema = bool(getattr(gateway, "supports_output_schema", True)) and (
+            spec.kind != "plan" or bool(gateway.base_url)
+        )
         output_schema_text = None
         if not use_output_schema and schema_path.exists():
             try:
@@ -699,8 +716,7 @@ class CodexWorker:
         if gateway.model_catalog:
             catalog = str(Path(gateway.model_catalog).expanduser().resolve()).replace("\\", "\\\\")
             args.extend(["--config", f'model_catalog_json="{catalog}"'])
-        if not (Path(cwd) / ".git").exists():
-            args.append("--skip-git-repo-check")
+        args.extend(_codex_exec_args(resolved_cwd, args))
         args.append("-")
         creationflags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
         try:
@@ -1155,9 +1171,11 @@ def _zcode_environment(cfg: Config) -> dict[str, str]:
     return _native_cli_environment(cfg, prefixes=("ZCODE_",))
 
 
-def _native_cli_environment(cfg: Config, prefixes: tuple[str, ...] = ()) -> dict[str, str]:
+def _native_cli_environment(
+    cfg: Config, prefixes: tuple[str, ...] = (), *, extra_names: tuple[str, ...] = ()
+) -> dict[str, str]:
     """Least-privilege env for gateway-less CLIs, with optional prefix passthrough."""
-    allowed = {*_SAFE_WORKER_ENV, *(value.upper() for value in cfg.worker_env_allowlist)}
+    allowed = {*_SAFE_WORKER_ENV, *extra_names, *(value.upper() for value in cfg.worker_env_allowlist)}
     normalized_prefixes = tuple(prefix.upper() for prefix in prefixes if prefix)
     environment = {
         key: value
@@ -1184,6 +1202,10 @@ def _extract_generic_result_text(
     session_id: str | None = None
     if output_format == "json_ndjson":
         last_message: str | None = None
+        # DSH streams answer chunks as ``text`` events and the authoritative
+        # answer as a trailing ``final`` event; only the latter overrides them.
+        last_text: str | None = None
+        final_text: str | None = None
         for line in stdout_text.splitlines():
             line = line.strip()
             if not line.startswith("{"):
@@ -1194,14 +1216,26 @@ def _extract_generic_result_text(
                 continue
             if not isinstance(event, dict):
                 continue
+            if event.get("type") == "session" and session_id is None:
+                opened = event.get("sessionId")
+                if isinstance(opened, str) and opened.strip():
+                    session_id = opened.strip()
             if session_id is None:
                 session_id = extract_session_id(event)
             item = event.get("item")
             if isinstance(item, dict) and item.get("type") == "agent_message" and item.get("text"):
                 last_message = str(item["text"])
-            if event.get("type") == "result" and isinstance(event.get("result"), str):
+            event_type = event.get("type")
+            if event_type == "result" and isinstance(event.get("result"), str):
                 last_message = str(event["result"])
-        return last_message or last_json_text or stdout_text.strip(), session_id
+            elif event_type == "text" and isinstance(event.get("text"), str):
+                last_text = str(event["text"])
+            elif event_type == "final" and isinstance(event.get("text"), str):
+                final_text = str(event["text"])
+        return (
+            final_text or last_message or last_text or last_json_text or stdout_text.strip(),
+            session_id,
+        )
 
     document = _parse_zcode_document(stdout_text)
     if document is not None:
@@ -1228,6 +1262,22 @@ def _extract_generic_result_text(
     return (last_json_text or stdout_text).strip(), session_id
 
 
+def _dsh_cli_prefix(command: str) -> list[str] | None:
+    """Return an argv prefix that can be passed straight to ``subprocess``.
+
+    DSH is installed from npm, so on Windows ``resolve_executable`` finds a
+    ``dsh.cmd`` shim which Python cannot execute directly. ``dsh_integration``
+    unwraps that shim to ``node <...>/dsh/lib/bin.js``. It is imported lazily
+    so a missing integration (or a DSH that is not installed) never breaks
+    importing this module.
+    """
+    try:
+        from .dsh_integration import dsh_cli_prefix
+    except ImportError:
+        return None
+    return dsh_cli_prefix(command)
+
+
 class GenericCliWorker:
     """Run a task through a configured third-party agent CLI profile."""
 
@@ -1238,12 +1288,62 @@ class GenericCliWorker:
     def available(self) -> bool:
         return self._command_prefix() is not None
 
+    def _is_codex_exec(self) -> bool:
+        return self.profile.name == "codex-cli" and "exec" in self.profile.common_args
+
     def _command_prefix(self) -> list[str] | None:
         candidates = (self.profile.command, *self.profile.command_fallbacks)
+        if self.profile.name in {"cursor", "grok"}:
+            from .grok_integration import grok_command_prefix
+
+            for candidate in candidates:
+                prefix = grok_command_prefix(candidate)
+                if prefix:
+                    return prefix
+            return None
+        if self.profile.name == "opencode":
+            from .opencode_integration import opencode_command_prefix
+
+            for candidate in candidates:
+                prefix = opencode_command_prefix(candidate)
+                if prefix:
+                    return prefix
+            return None
+        if self.profile.name == "workbuddy":
+            from .workbuddy_integration import workbuddy_command_prefix
+
+            for candidate in candidates:
+                prefix = workbuddy_command_prefix(candidate)
+                if prefix:
+                    return prefix
+            return None
         for candidate in candidates:
+            if self._is_codex_exec():
+                prefix = codex_command_prefix(candidate)
+                if prefix:
+                    return prefix
+                continue
+            if self.profile.name == "dsh":
+                prefix = _dsh_cli_prefix(candidate)
+                if prefix:
+                    return prefix
+                # The integration module is optional; a plain executable still
+                # works on platforms where the CLI is directly executable.
+                executable = resolve_executable(candidate)
+                if executable:
+                    return [executable]
+                continue
             executable = resolve_executable(candidate)
             if executable:
+                if self.profile.name == "antigravity" and Path(executable).stem.lower() == "language_server":
+                    return [executable, "agentapi"]
                 return [executable]
+        if self.profile.name == "antigravity":
+            path, kind = find_default_antigravity_cli_path()
+            if path and kind == "agentapi":
+                return [path]
+            if path and kind == "language_server":
+                return [path, "agentapi"]
         return None
 
     @staticmethod
@@ -1253,23 +1353,40 @@ class GenericCliWorker:
     def _mode_args(self, spec: TaskSpec) -> tuple[str, ...]:
         write = self._is_write_task(spec)
         args = list(self.profile.write_args if write else self.profile.readonly_args)
-        if write and self.profile.allow_auto_permissions and self.profile.auto_permission_args:
+        if write and self.profile.allow_auto_permissions is True:
             args.extend(self.profile.auto_permission_args)
         return tuple(args)
 
-    def _build_args(self, spec: TaskSpec, cwd: str, prompt: str) -> tuple[list[str], str | None]:
+    def _build_args(
+        self, spec: TaskSpec, cwd: str, prompt: str, *, prefix: list[str] | None = None
+    ) -> tuple[list[str], str | None]:
         """Return (argv, stdin_text). stdin_text is set when prompt goes on stdin."""
-        prefix = self._command_prefix()
+        if prefix is None:
+            prefix = self._command_prefix()
         if not prefix:
             raise FileNotFoundError(self.profile.command)
+        model = spec.requested_model or spec.upstream_model or spec.model
+        if self.profile.name == "antigravity" and is_antigravity_agentapi(prefix):
+            args = [*prefix, "new-conversation"]
+            if model and not str(model).endswith("-managed"):
+                args.append(f"--model={model}")
+            if spec.name:
+                args.append(f"--title={spec.name}")
+            args.append(prompt)
+            return args, None
         args = [*prefix, *self.profile.common_args, *self._mode_args(spec)]
         if self.profile.cwd_flag:
             args.extend([self.profile.cwd_flag, cwd])
         # Prefer the caller's explicit model (requested_model) over the synthetic
         # ``{harness}-managed`` audit marker used for gateway-less routing.
-        model = spec.requested_model or spec.upstream_model or spec.model
         if self.profile.model_flag and model and not str(model).endswith("-managed"):
             args.extend([self.profile.model_flag, str(model)])
+        if self._is_codex_exec():
+            if spec.kind != "plan" and not any(
+                arg == "--output-schema" or arg.startswith("--output-schema=") for arg in args
+            ):
+                args.extend(["--output-schema", str(self.cfg.schemas_dir / "result.schema.json")])
+            args.extend(_codex_exec_args(cwd, args))
         stdin_text: str | None = None
         if self.profile.prompt_mode == "stdin":
             args.append("-")
@@ -1293,7 +1410,9 @@ class GenericCliWorker:
         # Fail closed: read-only tasks run in the original workspace, so never
         # launch a CLI whose read-only mode rests on the prompt alone unless the
         # profile explicitly opts in.
-        if not self._is_write_task(spec) and not self.profile.supports_readonly():
+        prefix = self._command_prefix() or []
+        launch_args = [*prefix, *self.profile.common_args] if prefix else []
+        if not self._is_write_task(spec) and not self.profile.supports_readonly(launch_args):
             return RunResult(status="failed", error=readonly_unsupported_message(self.profile))
         resolved_cwd = str(Path(cwd).resolve())
         result_path = self.cfg.results_dir / f"{task_id}.json"
@@ -1318,14 +1437,21 @@ class GenericCliWorker:
         )
         metadata = prompt_metadata(spec, prompt, schema_path)
         try:
-            args, stdin_text = self._build_args(spec, resolved_cwd, prompt)
+            args, stdin_text = self._build_args(spec, resolved_cwd, prompt, prefix=prefix)
         except FileNotFoundError:
             return RunResult(
                 status="failed",
                 error=f"Agent command not found for harness {self.profile.name!r}: {self.profile.command}",
             )
         creationflags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-        environment = _native_cli_environment(self.cfg, prefixes=self.profile.env_prefixes)
+        extra_names = ("XDG_CONFIG_HOME", "XDG_DATA_HOME") if self.profile.name == "opencode" else ()
+        environment = _native_cli_environment(
+            self.cfg, prefixes=self.profile.env_prefixes, extra_names=extra_names
+        )
+        # Custom env_prefixes can omit CODEX_HOME. Load the home inspected by
+        # codex_worker_overrides whenever this exec reads user configuration.
+        if self._is_codex_exec() and "--ignore-user-config" not in args and "CODEX_HOME" in os.environ:
+            environment["CODEX_HOME"] = os.environ["CODEX_HOME"]
         kwargs: dict[str, Any] = {
             "cwd": resolved_cwd,
             "stdin": subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,

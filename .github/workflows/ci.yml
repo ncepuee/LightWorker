@@ -99,6 +99,19 @@ jobs:
           .venv-wheeltest/bin/python -I -c "import lightworker, pathlib; root = pathlib.Path(lightworker.__file__).parent; assert (root / 'web' / 'index.html').is_file() and (root / 'schemas' / 'result.schema.json').is_file(), 'wheel must ship web console and schemas'"
           .venv-sdisttest/bin/lightworker --help >/dev/null
           .venv-sdisttest/bin/python -I -c "import importlib.metadata as md, lightworker; assert lightworker.__version__ == md.version('lightworker')"
+      - name: Check native integration resources in both installations
+        run: |
+          set -euo pipefail
+          for env in .venv-wheeltest .venv-sdisttest; do
+            "$env/bin/python" -I - <<'PY'
+          from importlib.resources import files
+          web = files("lightworker").joinpath("web")
+          names = ("antigravity", "codex", "cursor", "deepseek", "opencode", "workbuddy")
+          for name in names:
+              assert web.joinpath(f"{name}-icon.svg").is_file(), name
+          assert web.joinpath("lobehub-icons.LICENSE.txt").is_file()
+          PY
+          done
       - name: Upload distributions
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
