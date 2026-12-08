@@ -1,10 +1,11 @@
-Antigravity, Codex, DeepSeek, Cursor, OpenCode and WorkBuddy SVGs from LobeHub Icons
+Antigravity, Codex, DeepSeek, Cursor, OpenCode, WorkBuddy and Zhipu SVGs from LobeHub Icons
 https://lobehub.com/icons/antigravity
 https://lobehub.com/icons/codex
 https://lobehub.com/icons/deepseek
 https://lobehub.com/icons/cursor
 https://lobehub.com/icons/opencode
 https://lobehub.com/icons/workbuddy
+https://lobehub.com/icons/zhipu
 
 MIT License
 
