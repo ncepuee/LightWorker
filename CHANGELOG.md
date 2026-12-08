@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+## 0.10.0 - 2026-12-08
+
+### Added
+
+- 新增持久化 Run、Worker 收件箱与审批管理。轻量 MCP 使用 7 个工具，完整模式保留规划、任务图与原生子代理功能。
+- 执行端页面支持 WorkBuddy 的 CLI、登录状态与用户级 MCP 接入。
+- 编排模板新增 PaperOrchestra 写作流程。模型目录支持本机网关同步。
+- 统一执行端页面中 Antigravity 和 Codex 原生适配卡片的布局，宽屏并排、窄屏堆叠，并使用 LobeHub 的彩色品牌图标。
+- 执行端页面新增 Codex 原生 MCP 接入、本机登录检测和轻量／完整工具集切换。CLI 同步支持 `mcp-install --target codex`，可沿用早期轻量版注册名称。
+- 执行端页面新增 Grok Build（Cursor）原生适配：发现 `~/.grok/bin` 的 Grok Build CLI，本机登录与设备码，并把 LightWorker MCP 写入 `~/.grok/config.toml`。`cursor` 和 `grok` 可运行经过审批的单轮写任务。
+- 执行端页面新增 DeepSeek Harness 原生适配：生成 configuration-only DSH 插件包（含 LobeHub DeepSeek 品牌图标、中英文 locale 与详情页），在 DSH「插件」页添加本地目录后以 `mcp__lightworker__*` 工具接入；CLI 同步支持 `mcp-install --target dsh`，`--full` 切换完整工具集，`--remove` 删除生成的插件包（插件已装入 DSH profile 时拒绝删除）。执行端 CLI 列表显示 `dsh` 的凭据来源（`DEEPSEEK_API_KEY` / `$DSH_HOME/.env`），未配置时提示 headless 不继承桌面版登录态。
+- 执行端页面新增 OpenCode 原生适配：发现 OpenCode CLI（npm shim 优先解析真实二进制），把 LightWorker MCP 写入 `~/.config/opencode/opencode.json`（只存在 `opencode.jsonc` 时写 jsonc）——优先官方 `opencode mcp add --global` 以保留 JSONC 注释，CLI 不可用或目标是 jsonc 时回退到保注释的文本编辑，状态直接解析该文件（`opencode mcp list` 只读项目配置）。CLI 同步支持 `mcp-install --target opencode` 与 `mcp-config --format opencode`。
+- 新增内置 `dsh` Agent Profile：`harness = "dsh"` 的任务由 `dsh headless --json` 一次性执行，只读任务映射 `--permission-mode read-only`、写任务映射 `workspace-write`，审批策略固定 `never`，NDJSON 的 `session` / `final` 事件回写会话标识与最终结果。
+
+### Fixed
+
+- 修复 Windows 中文环境下通过管道启动 MCP 时的消息编码，轻量和完整模式均可收发 UTF-8。
+- 修复 OpenCode 登录态探测：v2+ 把凭证从 `auth.json` 迁移到 `~/.local/share/opencode/opencode.db`，现以只读方式查询 SQLite 的凭证元数据（不读取 token），登录卡片不再误报「待检查」。
+- 修复 OpenCode 卡片图标：SVG 补上 `fill-rule="evenodd"`，与 LobeHub 官方图标一致，不再显示为实心黑方块。
+- 网关模型探测和代理会将认证信息限定在配置的源站。
+
 ## 0.9.0 - 2026-12-05
 
 ### Added
