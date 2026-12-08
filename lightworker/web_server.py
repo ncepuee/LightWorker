@@ -127,12 +127,39 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                 if path == "/api/doctor":
                     self._json(HTTPStatus.OK, service.doctor())
                     return
+                if path == "/api/auth/status" and hasattr(service, "auth_status"):
+                    query = parse_qs(parsed.query)
+                    force = query.get("refresh", ["0"])[0] in {"1", "true", "yes"}
+                    self._json(HTTPStatus.OK, service.auth_status(force=force))
+                    return
+                if path == "/api/models" and hasattr(service, "models_overview"):
+                    query = parse_qs(parsed.query)
+                    discover = query.get("discover", ["0"])[0] in {"1", "true", "yes"}
+                    self._json(HTTPStatus.OK, service.models_overview(discover_live=discover))
+                    return
                 if path == "/api/tasks":
                     query = parse_qs(parsed.query)
                     status = query.get("status", [None])[0] or None
                     limit = int(query.get("limit", ["200"])[0])
                     self._json(HTTPStatus.OK, service.list_tasks(status, limit))
                     return
+                if path == "/api/runs":
+                    query = parse_qs(parsed.query)
+                    status = query.get("status", [None])[0] or None
+                    limit = int(query.get("limit", ["30"])[0])
+                    if hasattr(service, "runs"):
+                        self._json(HTTPStatus.OK, service.runs.list_runs(status=status, limit=limit))
+                    else:
+                        self._json(HTTPStatus.OK, {"runs": []})
+                    return
+                if path.startswith("/api/runs/"):
+                    parts = [unquote(part) for part in path.split("/") if part]
+                    if len(parts) == 3 and hasattr(service, "runs"):
+                        self._json(
+                            HTTPStatus.OK,
+                            service.runs.run_check(parts[2], wait_seconds=0, peek=True, include_read=True),
+                        )
+                        return
                 if path == "/api/templates":
                     self._json(HTTPStatus.OK, {"templates": service.list_orchestration_templates()})
                     return
@@ -143,7 +170,8 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                         return
                 if path == "/api/cache-metrics":
                     query = parse_qs(parsed.query)
-                    model = query.get("model", ["deepseek/deepseek-v4-flash"])[0] or None
+                    raw_model = query.get("model", [None])[0]
+                    model = None if raw_model in {None, "", "all", "*"} else raw_model
                     gateway = query.get("gateway", [None])[0] or None
                     raw_window = query.get("window_seconds", [None])[0]
                     window = int(raw_window) if raw_window else None
@@ -173,6 +201,12 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                     "/logo.svg": ("logo.svg", "image/svg+xml"),
                     "/favicon.svg": ("favicon.svg", "image/svg+xml"),
                     "/lightworker-app-icon.png": ("lightworker-app-icon.png", "image/png"),
+                    "/antigravity-icon.svg": ("antigravity-icon.svg", "image/svg+xml"),
+                    "/codex-icon.svg": ("codex-icon.svg", "image/svg+xml"),
+                    "/deepseek-icon.svg": ("deepseek-icon.svg", "image/svg+xml"),
+                    "/cursor-icon.svg": ("cursor-icon.svg", "image/svg+xml"),
+                    "/opencode-icon.svg": ("opencode-icon.svg", "image/svg+xml"),
+                    "/workbuddy-icon.svg": ("workbuddy-icon.svg", "image/svg+xml"),
                 }
                 if path in static:
                     name, content_type = static[path]
@@ -216,11 +250,116 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                 if path == "/api/tasks":
                     self._json(HTTPStatus.ACCEPTED, service.delegate_task(self._read_json()))
                     return
+                if path == "/api/runs" and hasattr(service, "runs"):
+                    body = self._read_json()
+                    self._json(
+                        HTTPStatus.CREATED,
+                        service.runs.run_open(
+                            str(body["objective"]),
+                            str(body["workspace"]),
+                            run_id=body.get("run_id"),
+                        ),
+                    )
+                    return
+                if path.startswith("/api/runs/") and hasattr(service, "runs"):
+                    parts = [unquote(part) for part in path.split("/") if part]
+                    if len(parts) == 4 and parts[3] == "spawn":
+                        body = self._read_json()
+                        self._json(HTTPStatus.ACCEPTED, service.runs.worker_spawn(parts[2], body["tasks"]))
+                        return
+                    if len(parts) == 4 and parts[3] == "notes":
+                        body = self._read_json()
+                        self._json(
+                            HTTPStatus.CREATED,
+                            service.runs.run_note(
+                                parts[2],
+                                str(body["body"]),
+                                task_id=body.get("task_id"),
+                                subject=str(body.get("subject", "")),
+                                sender="user",
+                            ),
+                        )
+                        return
                 if path == "/api/tasks/purge":
                     body = self._read_json()
                     self._json(HTTPStatus.OK, service.purge_history(
                         include_cancelled=bool(body.get("include_cancelled", True))
                     ))
+                    return
+                if path == "/api/auth/login" and hasattr(service, "auth_login"):
+                    body = self._read_json()
+                    self._json(
+                        HTTPStatus.OK,
+                        service.auth_login(
+                            str(body["target"]),
+                            source=str(body.get("source", "cli")),
+                            account_id=body.get("account_id"),
+                            reauth=bool(body.get("reauth", False)),
+                            device=bool(body.get("device", False)),
+                            dry_run=bool(body.get("dry_run", False)),
+                        ),
+                    )
+                    return
+                if path == "/api/auth/use" and hasattr(service, "auth_use"):
+                    body = self._read_json()
+                    self._json(
+                        HTTPStatus.OK,
+                        service.auth_use(
+                            str(body["provider"]),
+                            str(body["account_id"]),
+                            dry_run=bool(body.get("dry_run", False)),
+                        ),
+                    )
+                    return
+                if path == "/api/models/sync" and hasattr(service, "sync_models"):
+                    body = self._read_json()
+                    self._json(
+                        HTTPStatus.OK,
+                        service.sync_models(action=str(body.get("action", "sync"))),
+                    )
+                    return
+                if path == "/api/integrations/grok/mcp":
+                    body = self._read_json()
+                    if any(k not in {"lite", "remove"} or not isinstance(v, bool) for k, v in body.items()):
+                        raise ValueError("Expected only boolean lite and remove options.")
+                    self._json(HTTPStatus.OK, service.configure_grok_mcp(**body))
+                    return
+                if path == "/api/integrations/codex/mcp":
+                    body = self._read_json()
+                    if any(k not in {"lite", "remove"} or not isinstance(v, bool) for k, v in body.items()):
+                        raise ValueError("Expected only boolean lite and remove options.")
+                    self._json(HTTPStatus.OK, service.configure_codex_mcp(**body))
+                    return
+                if path == "/api/integrations/opencode/mcp":
+                    body = self._read_json()
+                    if any(k not in {"lite", "remove"} or not isinstance(v, bool) for k, v in body.items()):
+                        raise ValueError("Expected only boolean lite and remove options.")
+                    self._json(HTTPStatus.OK, service.configure_opencode_mcp(**body))
+                    return
+                if path == "/api/integrations/workbuddy/mcp":
+                    body = self._read_json()
+                    if any(k not in {"lite", "remove"} or not isinstance(v, bool) for k, v in body.items()):
+                        raise ValueError("Expected only boolean lite and remove options.")
+                    self._json(HTTPStatus.OK, service.configure_workbuddy_mcp(**body))
+                    return
+                if path == "/api/integrations/dsh/bundle":
+                    body = self._read_json()
+                    if any(k not in {"lite", "remove"} or not isinstance(v, bool) for k, v in body.items()):
+                        raise ValueError("Expected only boolean lite and remove options.")
+                    if not hasattr(service, "configure_dsh_bundle"):
+                        self._error(HTTPStatus.NOT_IMPLEMENTED, "DSH bundle configuration is not supported")
+                        return
+                    self._json(HTTPStatus.OK, service.configure_dsh_bundle(**body))
+                    return
+                if path == "/api/integrations/antigravity/mcp" and hasattr(service, "configure_antigravity_mcp"):
+                    body = self._read_json()
+                    self._json(
+                        HTTPStatus.OK,
+                        service.configure_antigravity_mcp(
+                            lite=bool(body.get("lite", True)),
+                            remove=bool(body.get("remove", False)),
+                        ),
+                    )
                     return
                 if path.startswith("/api/tasks/"):
                     parts = [unquote(part) for part in path.split("/") if part]
@@ -229,6 +368,13 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                         self._json(HTTPStatus.OK, service.approve(
                             parts[2], body.get("approval_id"), body.get("scope_digest")
                         ))
+                        return
+                    if len(parts) == 4 and parts[3] == "deny" and hasattr(service, "runs"):
+                        body = self._read_json()
+                        self._json(
+                            HTTPStatus.OK,
+                            service.runs.gate_decide(parts[2], "deny", reason=str(body.get("reason", ""))),
+                        )
                         return
                     if len(parts) == 4 and parts[3] == "cancel":
                         self._json(HTTPStatus.OK, service.cancel(parts[2]))

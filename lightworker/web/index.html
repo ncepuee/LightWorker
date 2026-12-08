@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" id="html-root">
+<html lang="zh-CN" id="html-root" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="lightworker-token" content="__LIGHTWORKER_TOKEN__">
-  <meta name="theme-color" content="#07090f">
+  <meta name="theme-color" content="#f5f5f7" id="theme-color-meta">
   <title>LightWorker v__LIGHTWORKER_VERSION__</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=3">
   <link rel="shortcut icon" type="image/svg+xml" href="/favicon.svg?v=3">
@@ -16,34 +16,35 @@
 
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-mark"><img src="/logo.svg" alt="" width="38" height="38"></div>
+        <div class="brand-mark"><img src="/logo.svg" alt="" width="30" height="30"></div>
         <div class="brand-copy">
           <strong>LightWorker</strong>
-          <span class="brand-sub" data-i18n="brand.sub">Agent Control Plane</span>
+          <span class="brand-sub" data-i18n="brand.sub">本地智能体工作台</span>
         </div>
         <span class="version-badge" aria-label="LightWorker 当前版本">v__LIGHTWORKER_VERSION__</span>
       </div>
 
       <nav class="side-nav" aria-label="Primary">
         <a class="nav-link" href="#/overview" data-route="overview">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 3.5h7v7h-7zM13.5 3.5h7v4h-7zM13.5 10.5h7v10h-7zM3.5 13.5h7v7h-7z"/></svg>
-          <span data-i18n="nav.overview">概览</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7.2" height="7.2" rx="1.8"/><rect x="13.3" y="3.5" width="7.2" height="4.8" rx="1.6"/><rect x="13.3" y="10.8" width="7.2" height="9.7" rx="1.8"/><rect x="3.5" y="13.3" width="7.2" height="7.2" rx="1.8"/></svg>
+          <span data-i18n="nav.overview">工作台</span>
         </a>
         <a class="nav-link" href="#/tasks" data-route="tasks">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14M5 12h14M5 17.5h9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <span data-i18n="nav.tasks">任务</span>
           <b class="nav-count" id="nav-task-count" hidden>0</b>
         </a>
         <a class="nav-link" href="#/patterns" data-route="patterns">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h4v4H5zM15 7h4v4h-4zM10 15h4v4h-4z" fill="currentColor" opacity=".9"/><path d="M9 9h6M12 11v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="7" r="2.3"/><circle cx="17.5" cy="7" r="2.3"/><circle cx="12" cy="17.2" r="2.6"/><path d="M8.7 8.4 10.8 14.8M15.3 8.4 13.2 14.8M8.8 7h6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <span data-i18n="nav.patterns">编排</span>
         </a>
-        <a class="nav-link" href="#/cachelab" data-route="cachelab">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M14.5 3.6A9 9 0 0 1 20.4 9.5H14.5z" opacity=".55"/></svg>
-          <span>Cache Lab</span>
+        <a class="nav-link" href="#/agents" data-route="agents">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8 10 2.5 2L8 14m4.5 0H16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span data-i18n="nav.agents">执行端</span>
+          <b class="nav-count warn" id="nav-auth-badge" hidden>0</b>
         </a>
         <a class="nav-link" href="#/system" data-route="system">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8zm8.6 3.4c0 .5 0 1-.1 1.4l2 1.6-1.9 3.3-2.4-1a7.6 7.6 0 0 1-2.4 1.4l-.4 2.5h-3.8l-.4-2.5a7.6 7.6 0 0 1-2.4-1.4l-2.4 1L4.5 15l2-1.6a8.6 8.6 0 0 1 0-2.8l-2-1.6L6.4 5.7l2.4 1a7.6 7.6 0 0 1 2.4-1.4l.4-2.5h3.8l.4 2.5c.9.3 1.7.8 2.4 1.4l2.4-1 1.9 3.3-2 1.6c.1.4.1.9.1 1.4z"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span data-i18n="nav.system">系统</span>
         </a>
       </nav>
@@ -51,14 +52,14 @@
       <div class="side-foot">
         <div class="scheduler-card" id="scheduler-card">
           <span class="pulse-dot" aria-hidden="true"></span>
-          <div>
+          <div class="scheduler-copy">
             <strong id="scheduler-role" data-i18n="health.schedulerIdle">调度待命</strong>
             <small id="scheduler-sync" data-i18n="top.waiting">等待同步…</small>
           </div>
         </div>
         <div class="safe-note">
-          <span class="eyebrow" data-i18n="note.eyebrow">安全模式</span>
-          <p data-i18n="note.body">写任务进入独立 worktree，并在 auto_readonly 下等待审批。</p>
+          <strong data-i18n="note.eyebrow">安全隔离默认开启</strong>
+          <p data-i18n="note.body">写入任务默认运行在独立 worktree，并在执行前等待你的确认。</p>
         </div>
       </div>
     </aside>
@@ -66,27 +67,31 @@
     <div class="workspace">
       <header class="topbar">
         <div class="topbar-title">
-          <h1 id="view-title" data-i18n="view.overview">概览</h1>
-          <span class="topbar-sub" id="view-subtitle" data-i18n="viewSub.overview">任务、网关与缓存的实时状态</span>
+          <h1 id="view-title" data-i18n="view.overview">工作台</h1>
+          <span class="topbar-sub" id="view-subtitle" data-i18n="viewSub.overview">写下目标，让多个 Agent 在本地安全协作</span>
         </div>
         <div class="topbar-actions">
-          <button class="icon-btn" id="palette-button" data-i18n-title="top.palette" title="命令面板 Ctrl+K" aria-label="Command palette">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m17.5 15.5 3 3m0-3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <button type="button" class="icon-btn palette-trigger" id="palette-button" data-i18n-title="top.palette" title="命令面板 Ctrl+K" aria-label="Command palette">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
             <kbd>Ctrl K</kbd>
           </button>
-          <div class="lang-toggle" role="tablist" aria-label="Language">
-            <button type="button" class="lang-btn" data-lang="zh">中</button>
-            <button type="button" class="lang-btn" data-lang="en">EN</button>
+          <div class="segmented-control theme-toggle" role="group" aria-label="Appearance">
+            <button type="button" class="seg-btn theme-btn" data-theme-choice="light" data-i18n-title="theme.light" title="浅色外观" aria-label="Light appearance">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+            <button type="button" class="seg-btn theme-btn" data-theme-choice="dark" data-i18n-title="theme.dark" title="深色外观" aria-label="Dark appearance">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.4 6.4 0 0 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+            </button>
           </div>
-          <span class="chip gw-mini" id="gw-mini-opencodex" title="OpenCodex"><i></i>OCX</span>
-          <span class="chip gw-mini" id="gw-mini-cliproxyapi" title="CLIProxyAPI"><i></i>CPA</span>
-          <button class="btn ghost" id="refresh-button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3.8V8h-4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span data-i18n="top.refresh">刷新</span>
+          <div class="segmented-control lang-toggle" role="tablist" aria-label="Language">
+            <button type="button" class="seg-btn lang-btn" data-lang="zh">中</button>
+            <button type="button" class="seg-btn lang-btn" data-lang="en">EN</button>
+          </div>
+          <button type="button" class="icon-btn" id="refresh-button" data-i18n-title="top.refresh" title="刷新" aria-label="Refresh">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3.8V8h-4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
-          <button class="btn ghost danger-outline" id="purge-button" data-i18n="top.purge">清空历史</button>
-          <button class="btn primary" id="new-task-button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <button type="button" class="btn primary pill" id="new-task-button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
             <span data-i18n="top.new">新建任务</span>
           </button>
         </div>
@@ -94,109 +99,175 @@
 
       <main class="viewport">
 
+        <!-- ================= WORKBENCH (OVERVIEW) ================= -->
         <section class="view" data-view-panel="overview" hidden>
-          <div class="kpi-row">
-            <article class="kpi" id="kpi-total">
-              <header><span data-i18n="metrics.total">任务总数</span><span class="kpi-ico total" aria-hidden="true"></span></header>
-              <strong>0</strong><small data-i18n="metrics.totalSub">当前状态库</small>
-              <div class="kpi-bar"><i></i></div>
+
+          <div class="readiness-banner" id="readiness-banner" hidden></div>
+
+          <section class="card composer-card" aria-label="Quick dispatch">
+            <div class="composer-head">
+              <div>
+                <h2 data-i18n="composer.title">快速派发任务</h2>
+                <p class="composer-lead" data-i18n="composer.sub">输入你想完成的事和项目目录，默认只读安全分析，需要改动代码前会先请你审批。</p>
+              </div>
+              <a class="env-pill" href="#/system" id="composer-env-pill"></a>
+            </div>
+
+            <div class="preset-bar" id="quick-presets" role="tablist" aria-label="Task presets">
+              <button type="button" class="preset-pill active" data-preset="explore">
+                <strong data-i18n="preset.explore.title">快速调研</strong>
+                <span data-i18n="preset.explore.sub">单个只读 Worker</span>
+              </button>
+              <button type="button" class="preset-pill" data-preset="parallel">
+                <strong data-i18n="preset.parallel.title">多路并行</strong>
+                <span data-i18n="preset.parallel.sub">3 路探测并汇总</span>
+              </button>
+              <button type="button" class="preset-pill" data-preset="orchestrate">
+                <strong data-i18n="preset.orchestrate.title">自动拆解规划</strong>
+                <span data-i18n="preset.orchestrate.sub">Planner 生成任务图</span>
+              </button>
+              <button type="button" class="preset-pill" data-preset="maker_checker">
+                <strong data-i18n="preset.review.title">实现并审查</strong>
+                <span data-i18n="preset.review.sub">改动后独立复核</span>
+              </button>
+            </div>
+
+            <label class="sr-only" for="quick-objective" data-i18n="dlg.objective">目标</label>
+            <textarea id="quick-objective" class="composer-input" rows="3" data-i18n-ph="composer.ph" placeholder="例如：排查登录接口偶发 500 错误的原因，列出关键文件位置并给出修复方案…（Ctrl+Enter 直接发送）"></textarea>
+
+            <div class="composer-bar">
+              <div class="workspace-picker">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4.1l1.8 2h7.1a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                <input id="quick-workspace" type="text" list="workspace-history-list" data-i18n-ph="composer.workspacePh" placeholder="输入项目目录，如 C:\projects\my-app">
+                <datalist id="workspace-history-list"></datalist>
+              </div>
+              <button type="button" class="btn primary pill composer-send" id="quick-submit">
+                <span data-i18n="composer.send">开始执行</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+
+            <div class="recent-workspaces" id="recent-workspaces" hidden></div>
+
+            <details class="adv-disclosure" id="quick-advanced">
+              <summary data-i18n="composer.advanced">高级选项（默认自动路由，通常无需修改）</summary>
+              <div class="adv-grid">
+                <label>
+                  <span data-i18n="dlg.mode">执行模式</span>
+                  <select id="quick-mode">
+                    <option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option>
+                    <option value="plan_only">plan_only</option>
+                    <option value="auto_execute">auto_execute</option>
+                  </select>
+                </label>
+                <label>
+                  <span data-i18n="dlg.harness">Worker 执行端</span>
+                  <select id="quick-harness"><option value="">default</option></select>
+                </label>
+                <label>
+                  <span data-i18n="dlg.model">模型</span>
+                  <select id="quick-model"></select>
+                </label>
+                <label>
+                  <span data-i18n="dlg.gateway">网关</span>
+                  <select id="quick-gateway"></select>
+                </label>
+              </div>
+            </details>
+          </section>
+
+          <div class="summary-strip">
+            <article class="metric-tile" id="kpi-active">
+              <span class="metric-label" data-i18n="metrics.active">进行中</span>
+              <strong>0</strong>
+              <small id="metric-capacity">并发上限 3</small>
             </article>
-            <article class="kpi" id="kpi-active">
-              <header><span data-i18n="metrics.active">活跃 Worker</span><span class="kpi-ico active" aria-hidden="true"></span></header>
-              <strong>0</strong><small id="metric-capacity">—</small>
-              <div class="kpi-bar"><i></i></div>
+            <article class="metric-tile" id="kpi-approval">
+              <span class="metric-label" data-i18n="metrics.approval">待审批</span>
+              <strong>0</strong>
+              <small data-i18n="metrics.approvalSub">写入前人工确认</small>
             </article>
-            <article class="kpi" id="kpi-approval">
-              <header><span data-i18n="metrics.approval">待审批</span><span class="kpi-ico approval" aria-hidden="true"></span></header>
-              <strong>0</strong><small data-i18n="metrics.approvalSub">写入前人工确认</small>
-              <div class="kpi-bar"><i></i></div>
+            <article class="metric-tile" id="kpi-total">
+              <span class="metric-label" data-i18n="metrics.total">任务总数</span>
+              <strong>0</strong>
+              <small id="metric-rate-sub" data-i18n="metrics.totalSub">当前状态库</small>
             </article>
-            <article class="kpi" id="kpi-rate">
-              <header><span data-i18n="metrics.rate">完成率</span><span class="kpi-ico rate" aria-hidden="true"></span></header>
-              <strong>—</strong><small data-i18n="metrics.rateSub">排除排队任务</small>
-              <div class="kpi-bar"><i></i></div>
-            </article>
-            <article class="kpi" id="kpi-cache">
-              <header><span data-i18n="metrics.cache">暖缓存命中率</span><span class="kpi-ico cache" aria-hidden="true"></span></header>
-              <strong>—</strong><small id="metric-cache-detail">—</small>
-              <div class="kpi-bar"><i></i></div>
-            </article>
+            <a class="metric-tile metric-link" id="kpi-harnesses" href="#/system">
+              <span class="metric-label" data-i18n="metrics.ready">可用执行端</span>
+              <strong>0</strong>
+              <small id="metric-ready-sub">—</small>
+            </a>
           </div>
 
           <div class="grid-2">
             <section class="card">
               <header class="card-head">
-                <div><span class="eyebrow">Gateways</span><h2 data-i18n="overview.gateways">网关健康</h2></div>
-                <a class="card-link" href="#/system" data-i18n="common.details">详情 →</a>
-              </header>
-              <div class="gw-cards" id="overview-gateways"></div>
-            </section>
-            <section class="card">
-              <header class="card-head">
-                <div><span class="eyebrow">Cache Lab</span><h2 data-i18n="overview.cache">缓存 Cohort 目标</h2></div>
-                <a class="card-link" href="#/cachelab" data-i18n="common.details">详情 →</a>
-              </header>
-              <div id="overview-cache"></div>
-            </section>
-          </div>
-
-          <div class="grid-2">
-            <section class="card">
-              <header class="card-head">
-                <div><span class="eyebrow">Inbox</span><h2 data-i18n="overview.approvals">审批收件箱</h2></div>
-                <span class="chip" id="approval-count-chip">0</span>
+                <h2 data-i18n="overview.approvals">待你审批</h2>
+                <span class="count-pill" id="approval-count-chip">0</span>
               </header>
               <div class="approval-list" id="overview-approvals"></div>
             </section>
             <section class="card">
               <header class="card-head">
-                <div><span class="eyebrow">Recent</span><h2 data-i18n="overview.recent">最近任务</h2></div>
+                <h2 data-i18n="overview.recent">最近任务</h2>
                 <a class="card-link" href="#/tasks" data-i18n="common.allTasks">全部任务 →</a>
               </header>
               <div class="recent-list" id="overview-recent"></div>
             </section>
           </div>
+
+          <section class="card" id="overview-runs-card" hidden>
+            <header class="card-head">
+              <h2 data-i18n="overview.runs">协作会话（MCP Runs）</h2>
+              <span class="count-pill" id="runs-count-chip">0</span>
+            </header>
+            <div class="runs-list" id="overview-runs"></div>
+          </section>
         </section>
 
+        <!-- ================= TASKS ================= -->
         <section class="view" data-view-panel="tasks" hidden>
           <div class="task-toolbar card-flat">
             <div class="filter-chips" id="filter-chips" role="tablist" aria-label="Filter"></div>
             <label class="search">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
               <input id="search-input" type="search" data-i18n-ph="board.search" placeholder="搜索目标、模型或任务 ID">
             </label>
-            <div class="view-toggle" role="tablist">
-              <button type="button" class="view-btn active" data-view="board" data-i18n-title="board.viewBoard" data-i18n="board.board">看板</button>
-              <button type="button" class="view-btn" data-view="list" data-i18n-title="board.viewList" data-i18n="board.list">列表</button>
+            <div class="segmented-control view-toggle" role="tablist">
+              <button type="button" class="seg-btn view-btn active" data-view="board" data-i18n-title="board.viewBoard" data-i18n="board.board">看板</button>
+              <button type="button" class="seg-btn view-btn" data-view="list" data-i18n-title="board.viewList" data-i18n="board.list">列表</button>
             </div>
+            <button type="button" class="btn subtle danger-text" id="purge-button" data-i18n="top.purge">清空历史</button>
           </div>
           <div class="kanban" id="kanban-board" hidden></div>
           <div class="card" id="list-card" hidden>
             <div class="table-wrap">
               <table>
                 <thead><tr>
-                  <th data-i18n="board.colTask">任务</th><th data-i18n="board.colRole">角色 / 模型</th>
-                  <th data-i18n="board.colStatus">状态</th><th data-i18n="board.colTime">创建时间</th>
+                  <th data-i18n="board.colTask">任务</th>
+                  <th data-i18n="board.colRole">角色 / 模型</th>
+                  <th data-i18n="board.colStatus">状态</th>
+                  <th data-i18n="board.colTime">创建时间</th>
                   <th data-i18n="board.colAction">操作</th>
                 </tr></thead>
                 <tbody id="task-body"></tbody>
               </table>
             </div>
           </div>
-          <div class="empty" id="empty-state" hidden>
-            <div class="empty-icon"><img src="/logo.svg" alt="" width="56" height="56"></div>
+          <div class="empty card" id="empty-state" hidden>
+            <div class="empty-icon"><img src="/logo.svg" alt="" width="44" height="44"></div>
             <strong data-i18n="board.empty">暂时没有任务</strong>
-            <p data-i18n="board.emptySub">创建一个自动规划目标，或提交单个只读 Worker。</p>
-            <button class="btn primary" data-i18n="top.new" data-open-new>新建任务</button>
+            <p data-i18n="board.emptySub">回到工作台写下一句话目标，或直接创建一个任务。</p>
+            <button type="button" class="btn primary pill" data-i18n="top.new" data-open-new>新建任务</button>
           </div>
         </section>
 
+        <!-- ================= PATTERNS ================= -->
         <section class="view" data-view-panel="patterns" hidden>
           <div class="patterns-hero card">
             <div>
-              <span class="eyebrow" data-i18n="patterns.eyebrow">Topology Studio</span>
               <h2 data-i18n="patterns.title">选择编排方案</h2>
-              <p data-i18n="patterns.lead">点选研究型拓扑，预览结构后一键派发；支持固定 DAG 与引导式 Planner。</p>
+              <p data-i18n="patterns.lead">按你的任务特点挑选一种多智能体协作方式，填好目标即可一键运行。</p>
             </div>
             <div class="pattern-filters" id="pattern-filters" role="tablist" aria-label="Template categories"></div>
           </div>
@@ -206,14 +277,16 @@
               <div class="pattern-inspector-empty" id="pattern-inspector-empty">
                 <div class="topo-glyph large" aria-hidden="true"></div>
                 <strong data-i18n="patterns.pick">从左侧选择一种编排</strong>
-                <p data-i18n="patterns.pickSub">每种方案对应一种多智能体拓扑，可直接运行。</p>
+                <p data-i18n="patterns.pickSub">每种方案对应一种多智能体协作拓扑，可直接运行。</p>
               </div>
               <div id="pattern-inspector-body" hidden>
                 <div class="pattern-inspector-head">
                   <div class="topo-glyph large" id="pattern-detail-glyph" aria-hidden="true"></div>
                   <div>
-                    <span class="chip" id="pattern-detail-mode"></span>
-                    <span class="chip" id="pattern-detail-category"></span>
+                    <div class="pattern-badges">
+                      <span class="tag" id="pattern-detail-mode"></span>
+                      <span class="tag" id="pattern-detail-category"></span>
+                    </div>
                     <h2 id="pattern-detail-name"></h2>
                     <p id="pattern-detail-desc"></p>
                   </div>
@@ -221,178 +294,612 @@
                 <dl class="pattern-meta">
                   <div><dt data-i18n="patterns.when">适用场景</dt><dd id="pattern-detail-when"></dd></div>
                   <div><dt data-i18n="patterns.avoid">避免场景</dt><dd id="pattern-detail-avoid"></dd></div>
-                  <div><dt data-i18n="patterns.sources">来源</dt><dd id="pattern-detail-sources"></dd></div>
+                  <div><dt data-i18n="patterns.sources">参考来源</dt><dd id="pattern-detail-sources"></dd></div>
                 </dl>
                 <div class="pattern-run">
-                  <label><span data-i18n="dlg.objective">目标</span><textarea id="pattern-objective" rows="4" data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea></label>
-                  <div class="form-grid">
-                    <label><span data-i18n="dlg.workspace">工作区</span><input id="pattern-workspace" required placeholder="C:\path\to\project"></label>
-                    <label><span data-i18n="dlg.mode">执行模式</span><select id="pattern-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>
-                    <label><span data-i18n="dlg.harness">Worker 执行端</span><select id="pattern-harness"><option value="">default</option></select></label>
-                    <label><span data-i18n="dlg.model">模型</span><select id="pattern-model"></select></label>
-                    <label><span data-i18n="dlg.gateway">网关</span><select id="pattern-gateway"></select></label>
-                    <label><span data-i18n="dlg.maxSub">最大子任务</span><input id="pattern-max" type="number" min="1" max="12" value="6"></label>
-                  </div>
-                  <button type="button" class="btn primary wide" id="submit-pattern" data-i18n="dlg.submitTemplate">一键编排</button>
+                  <label>
+                    <span data-i18n="dlg.objective">目标</span>
+                    <textarea id="pattern-objective" rows="3" data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea>
+                  </label>
+                  <label>
+                    <span data-i18n="dlg.workspace">工作区</span>
+                    <input id="pattern-workspace" list="workspace-history-list" required placeholder="C:\projects\my-app">
+                  </label>
+                  <details class="adv-disclosure">
+                    <summary data-i18n="composer.advanced">高级选项（默认自动路由，通常无需修改）</summary>
+                    <div class="form-grid">
+                      <label><span data-i18n="dlg.mode">执行模式</span><select id="pattern-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>
+                      <label><span data-i18n="dlg.harness">Worker 执行端</span><select id="pattern-harness"><option value="">default</option></select></label>
+                      <label><span data-i18n="dlg.model">模型</span><select id="pattern-model"></select></label>
+                      <label><span data-i18n="dlg.gateway">网关</span><select id="pattern-gateway"></select></label>
+                      <label><span data-i18n="dlg.maxSub">最大子任务</span><input id="pattern-max" type="number" min="1" max="12" value="6"></label>
+                    </div>
+                  </details>
+                  <button type="button" class="btn primary pill wide" id="submit-pattern" data-i18n="dlg.submitTemplate">一键编排</button>
                 </div>
               </div>
             </aside>
           </div>
         </section>
 
-        <section class="view" data-view-panel="cachelab" hidden>
-          <div class="card" id="cache-target-card"></div>
-          <section class="card">
-            <header class="card-head">
-              <div><span class="eyebrow">Cohorts</span><h2 data-i18n="cache.title">缓存 Cohort 明细</h2></div>
-            </header>
-            <div class="table-wrap">
-              <table>
-                <thead><tr>
-                  <th>Cohort</th><th data-i18n="cache.colPath">网关 / 模型</th>
-                  <th data-i18n="cache.colStatus">状态</th><th data-i18n="cache.colSamples">样本</th>
-                  <th data-i18n="cache.colHit">命中率</th>
-                </tr></thead>
-                <tbody id="cache-cohort-body"></tbody>
-              </table>
+        <!-- ================= AGENTS & OAUTH LOGIN ================= -->
+        <section class="view" data-view-panel="agents" hidden>
+          <div class="sys-shell">
+            <div class="agents-hero-bar">
+              <div class="agents-hero-stats" id="agents-hero-stats"></div>
+              <button type="button" class="btn subtle pill" id="refresh-auth-btn" data-auth-refresh data-i18n="agents.refreshAuth">刷新登录态</button>
             </div>
-          </section>
+
+            <div class="native-integrations">
+              <div class="native-integration">
+                <div class="sys-group-head">
+                  <h2 id="agents-ag-title" data-i18n="agents.antigravityTitle">Antigravity 原生适配</h2>
+                  <span class="sys-group-meta" id="agents-ag-meta" role="status"></span>
+                </div>
+                <section class="card native-card" id="agents-antigravity-card" aria-labelledby="agents-ag-title">
+                  <div class="native-brand">
+                    <img class="native-icon" src="/antigravity-icon.svg" alt="" width="44" height="44">
+                    <div class="native-copy">
+                      <div class="native-title">
+                        <strong>Google Antigravity</strong>
+                        <span class="auth-pill muted" id="ag-cli-state" hidden></span>
+                        <span class="auth-pill muted" id="ag-auth-state" hidden></span>
+                      </div>
+                      <div class="native-detail" id="ag-cli-detail"></div>
+                    </div>
+                  </div>
+                  <div class="native-actions native-auth-actions">
+                    <button type="button" class="btn subtle xs" data-auth-login="google-antigravity" data-auth-source="ocx" data-i18n="agents.loginBtn" hidden>OAuth 登录</button>
+                    <button type="button" class="btn subtle xs" data-auth-refresh data-i18n="top.refresh">刷新</button>
+                  </div>
+                  <div class="native-mcp-head">
+                    <div class="native-title"><strong>LightWorker MCP</strong><span class="native-count" id="ag-mcp-count"></span></div>
+                  </div>
+                  <div class="native-actions native-mcp-actions">
+                    <button type="button" class="btn primary xs" data-ag-mcp="install" disabled>接入 Antigravity</button>
+                    <button type="button" class="btn subtle xs" data-ag-mcp="remove" data-i18n="agents.removeAgMcp" hidden disabled>移除 MCP</button>
+                  </div>
+                  <dl class="native-paths">
+                    <dt data-i18n="agents.cliPath">CLI 路径</dt><dd data-path-field="cli_path"></dd>
+                    <dt data-i18n="agents.configPath">配置文件</dt><dd data-path-field="mcp_config_path"></dd>
+                  </dl>
+                </section>
+              </div>
+
+              <div class="native-integration">
+                <div class="sys-group-head">
+                  <h2 id="agents-codex-title" data-i18n="agents.codexTitle">Codex 原生适配</h2>
+                  <span class="sys-group-meta" id="agents-codex-meta" role="status"></span>
+                </div>
+                <section class="card native-card" id="agents-codex-card" aria-labelledby="agents-codex-title">
+                  <div class="native-brand">
+                    <img class="native-icon" src="/codex-icon.svg" alt="" width="44" height="44">
+                    <div class="native-copy">
+                      <div class="native-title">
+                        <strong data-i18n="sys.codex">Codex CLI</strong>
+                        <span class="auth-pill muted" id="codex-cli-state" hidden></span>
+                        <span class="auth-pill muted" id="codex-auth-state"></span>
+                      </div>
+                      <div class="native-detail" id="codex-cli-detail"></div>
+                    </div>
+                  </div>
+                  <div class="native-actions native-auth-actions">
+                    <button type="button" class="btn primary xs" id="codex-login-btn" data-auth-login="codex" data-auth-source="cli" hidden></button>
+                    <button type="button" class="btn subtle xs" id="codex-device-btn" data-auth-login="codex" data-auth-source="cli" data-auth-device="1" data-i18n="agents.deviceBtn" hidden>设备码</button>
+                    <button type="button" class="btn subtle xs" id="codex-refresh-btn" data-auth-refresh data-i18n="top.refresh">刷新</button>
+                  </div>
+                  <div class="native-mcp-head">
+                    <div class="native-title"><strong id="codex-mcp-name">LightWorker MCP</strong><span class="native-count" id="codex-mcp-count"></span></div>
+                    <div class="segmented-control" role="group" aria-label="Codex MCP 模式" data-i18n-aria="agents.codexMcpMode">
+                      <button type="button" class="seg-btn active" data-codex-mode="lite" aria-pressed="true" data-i18n="agents.mcpLite" disabled>轻量</button>
+                      <button type="button" class="seg-btn" data-codex-mode="full" aria-pressed="false" data-i18n="agents.mcpFull" disabled>完整</button>
+                    </div>
+                  </div>
+                  <div class="native-actions native-mcp-actions">
+                    <button type="button" class="btn primary xs" data-codex-mcp="install" disabled>接入 Codex</button>
+                    <button type="button" class="btn subtle xs" data-codex-mcp="remove" data-i18n="agents.removeAgMcp" hidden disabled>移除 MCP</button>
+                    <div class="summary-callout error" id="codex-config-error" role="alert" hidden></div>
+                  </div>
+                  <dl class="native-paths">
+                    <dt data-i18n="agents.cliPath">CLI 路径</dt><dd data-path-field="cli_path"></dd>
+                    <dt data-i18n="agents.configPath">配置文件</dt><dd data-path-field="mcp_config_path"></dd>
+                  </dl>
+                </section>
+              </div>
+
+              <div class="native-integration native-dsh-integration">
+                <div class="sys-group-head">
+                  <h2 id="agents-dsh-title" data-i18n="agents.dshTitle">DeepSeek Harness 原生适配</h2>
+                  <span class="sys-group-meta" id="agents-dsh-meta" role="status"></span>
+                </div>
+                <section class="card native-card" id="agents-dsh-card" aria-labelledby="agents-dsh-title">
+                  <div class="native-brand">
+                    <img class="native-icon" src="/deepseek-icon.svg" alt="" width="44" height="44">
+                    <div class="native-copy">
+                      <div class="native-title">
+                        <strong data-i18n="sys.dsh">DeepSeek Harness</strong>
+                        <span class="auth-pill muted" id="dsh-cli-state" hidden></span>
+                        <span class="auth-pill muted" id="dsh-install-state" hidden></span>
+                      </div>
+                      <div class="native-detail" id="dsh-cli-detail"></div>
+                    </div>
+                  </div>
+                  <div class="native-actions native-auth-actions">
+                    <button type="button" class="btn subtle xs" data-auth-refresh data-i18n="top.refresh">刷新</button>
+                  </div>
+                  <div class="native-mcp-head">
+                    <div class="native-title"><strong>LightWorker MCP</strong><span class="native-count" id="dsh-bundle-mode"></span></div>
+                    <div class="segmented-control" role="group" aria-label="DeepSeek Harness 插件模式" data-i18n-aria="agents.dshMcpMode">
+                      <button type="button" class="seg-btn active" data-dsh-mode="lite" aria-pressed="true" data-i18n="agents.mcpLite" disabled>轻量</button>
+                      <button type="button" class="seg-btn" data-dsh-mode="full" aria-pressed="false" data-i18n="agents.mcpFull" disabled>完整</button>
+                    </div>
+                  </div>
+                  <div class="native-actions native-mcp-actions">
+                    <button type="button" class="btn primary xs" data-dsh-mcp="install" data-i18n="agents.installDshBundle" disabled>生成插件包</button>
+                    <button type="button" class="btn subtle xs" data-dsh-mcp="remove" data-i18n="agents.removeDshBundle" hidden disabled>移除插件包</button>
+                    <button type="button" class="btn subtle xs" id="dsh-install-hint" data-i18n="agents.dshInstallSteps" hidden>安装说明</button>
+                    <div class="summary-callout error" id="dsh-config-error" role="alert" hidden></div>
+                  </div>
+                  <dl class="native-paths">
+                    <dt data-i18n="agents.cliPath">CLI 路径</dt><dd data-path-field="cli_path"></dd>
+                    <dt data-i18n="agents.dshBundlePath">插件包目录</dt><dd data-path-field="bundle_path"></dd>
+                  </dl>
+                </section>
+              </div>
+
+              <div class="native-integration">
+                <div class="sys-group-head">
+                  <h2 id="agents-grok-title" data-i18n="agents.grokTitle">Grok Build 原生适配</h2>
+                  <span class="sys-group-meta" id="agents-grok-meta" role="status"></span>
+                </div>
+                <section class="card native-card" id="agents-grok-card" aria-labelledby="agents-grok-title">
+                  <div class="native-brand">
+                    <img class="native-icon" src="/cursor-icon.svg" alt="" width="44" height="44">
+                    <div class="native-copy">
+                      <div class="native-title">
+                        <strong>Cursor</strong>
+                        <span class="auth-pill muted" id="grok-cli-state" hidden></span>
+                        <span class="auth-pill muted" id="grok-auth-state"></span>
+                      </div>
+                      <div class="native-detail" id="grok-cli-detail"></div>
+                    </div>
+                  </div>
+                  <div class="native-actions native-auth-actions">
+                    <button type="button" class="btn primary xs" id="grok-login-btn" data-auth-login="cursor" data-auth-source="cli" hidden></button>
+                    <button type="button" class="btn subtle xs" id="grok-device-btn" data-auth-login="cursor" data-auth-source="cli" data-auth-device="1" data-i18n="agents.deviceBtn" hidden>设备码</button>
+                    <button type="button" class="btn subtle xs" id="grok-refresh-btn" data-auth-refresh data-i18n="top.refresh">刷新</button>
+                  </div>
+                  <div class="native-mcp-head">
+                    <div class="native-title"><strong id="grok-mcp-name">LightWorker MCP</strong><span class="native-count" id="grok-mcp-count"></span></div>
+                    <div class="segmented-control" role="group" aria-label="Grok Build MCP 模式" data-i18n-aria="agents.grokMcpMode">
+                      <button type="button" class="seg-btn active" data-grok-mode="lite" aria-pressed="true" data-i18n="agents.mcpLite" disabled>轻量</button>
+                      <button type="button" class="seg-btn" data-grok-mode="full" aria-pressed="false" data-i18n="agents.mcpFull" disabled>完整</button>
+                    </div>
+                  </div>
+                  <div class="native-actions native-mcp-actions">
+                    <button type="button" class="btn primary xs" data-grok-mcp="install" disabled>接入 Grok Build</button>
+                    <button type="button" class="btn subtle xs" data-grok-mcp="remove" data-i18n="agents.removeAgMcp" hidden disabled>移除 MCP</button>
+                    <div class="summary-callout error" id="grok-config-error" role="alert" hidden></div>
+                  </div>
+                  <dl class="native-paths">
+                    <dt data-i18n="agents.cliPath">CLI 路径</dt><dd data-path-field="cli_path"></dd>
+                    <dt data-i18n="agents.configPath">配置文件</dt><dd data-path-field="mcp_config_path"></dd>
+                  </dl>
+                </section>
+              </div>
+
+              <div class="native-integration">
+                <div class="sys-group-head">
+                  <h2 id="agents-opencode-title" data-i18n="agents.opencodeTitle">OpenCode 原生适配</h2>
+                  <span class="sys-group-meta" id="agents-opencode-meta" role="status"></span>
+                </div>
+                <section class="card native-card" id="agents-opencode-card" aria-labelledby="agents-opencode-title">
+                  <div class="native-brand">
+                    <img class="native-icon" src="/opencode-icon.svg" alt="" width="44" height="44">
+                    <div class="native-copy">
+                      <div class="native-title">
+                        <strong>OpenCode</strong>
+                        <span class="auth-pill muted" id="opencode-cli-state" hidden></span>
+                        <span class="auth-pill muted" id="opencode-auth-state"></span>
+                      </div>
+                      <div class="native-detail" id="opencode-cli-detail"></div>
+                    </div>
+                  </div>
+                  <div class="native-actions native-auth-actions">
+                    <button type="button" class="btn primary xs" id="opencode-login-btn" data-auth-login="opencode" data-auth-source="cli" hidden></button>
+                    <button type="button" class="btn subtle xs" id="opencode-refresh-btn" data-auth-refresh data-i18n="top.refresh">刷新</button>
+                  </div>
+                  <div class="native-mcp-head">
+                    <div class="native-title"><strong id="opencode-mcp-name">LightWorker MCP</strong><span class="native-count" id="opencode-mcp-count"></span></div>
+                    <div class="segmented-control" role="group" aria-label="OpenCode MCP 模式" data-i18n-aria="agents.opencodeMcpMode">
+                      <button type="button" class="seg-btn active" data-opencode-mode="lite" aria-pressed="true" data-i18n="agents.mcpLite" disabled>轻量</button>
+                      <button type="button" class="seg-btn" data-opencode-mode="full" aria-pressed="false" data-i18n="agents.mcpFull" disabled>完整</button>
+                    </div>
+                  </div>
+                  <div class="native-actions native-mcp-actions">
+                    <button type="button" class="btn primary xs" data-opencode-mcp="install" disabled>接入 OpenCode</button>
+                    <button type="button" class="btn subtle xs" data-opencode-mcp="remove" data-i18n="agents.removeAgMcp" hidden disabled>移除 MCP</button>
+                    <div class="summary-callout error" id="opencode-config-error" role="alert" hidden></div>
+                  </div>
+                  <dl class="native-paths">
+                    <dt data-i18n="agents.cliPath">CLI 路径</dt><dd data-path-field="cli_path"></dd>
+                    <dt data-i18n="agents.configPath">配置文件</dt><dd data-path-field="mcp_config_path"></dd>
+                  </dl>
+                </section>
+              </div>
+
+              <div class="native-integration">
+                <div class="sys-group-head">
+                  <h2 id="agents-workbuddy-title" data-i18n="agents.workbuddyTitle">WorkBuddy 原生适配</h2>
+                  <span class="sys-group-meta" id="agents-workbuddy-meta" role="status"></span>
+                </div>
+                <section class="card native-card" id="agents-workbuddy-card" aria-labelledby="agents-workbuddy-title">
+                  <div class="native-brand">
+                    <img class="native-icon" src="/workbuddy-icon.svg" alt="" width="44" height="44">
+                    <div class="native-copy">
+                      <div class="native-title">
+                        <strong>WorkBuddy</strong>
+                        <span class="auth-pill muted" id="workbuddy-cli-state" hidden></span>
+                        <span class="auth-pill muted" id="workbuddy-auth-state"></span>
+                      </div>
+                      <div class="native-detail" id="workbuddy-cli-detail"></div>
+                    </div>
+                  </div>
+                  <div class="native-actions native-auth-actions">
+                    <button type="button" class="btn subtle xs" data-auth-refresh data-i18n="top.refresh">刷新</button>
+                  </div>
+                  <div class="native-mcp-head">
+                    <div class="native-title"><strong id="workbuddy-mcp-name">LightWorker MCP</strong><span class="native-count" id="workbuddy-mcp-count"></span></div>
+                    <div class="segmented-control" role="group" aria-label="WorkBuddy MCP 模式" data-i18n-aria="agents.workbuddyMcpMode">
+                      <button type="button" class="seg-btn active" data-workbuddy-mode="lite" aria-pressed="true" data-i18n="agents.mcpLite" disabled>轻量</button>
+                      <button type="button" class="seg-btn" data-workbuddy-mode="full" aria-pressed="false" data-i18n="agents.mcpFull" disabled>完整</button>
+                    </div>
+                  </div>
+                  <div class="native-actions native-mcp-actions">
+                    <button type="button" class="btn primary xs" data-workbuddy-mcp="install" disabled>接入 WorkBuddy</button>
+                    <button type="button" class="btn subtle xs" data-workbuddy-mcp="remove" data-i18n="agents.removeAgMcp" hidden disabled>移除 MCP</button>
+                    <div class="summary-callout error" id="workbuddy-config-error" role="alert" hidden></div>
+                  </div>
+                  <dl class="native-paths">
+                    <dt data-i18n="agents.cliPath">CLI 路径</dt><dd data-path-field="cli_path"></dd>
+                    <dt data-i18n="agents.configPath">配置文件</dt><dd data-path-field="mcp_config_path"></dd>
+                  </dl>
+                </section>
+              </div>
+            </div>
+
+            <div class="sys-group">
+              <div class="sys-group-head">
+                <h2 data-i18n="agents.cliTitle">本地 Agent CLI 执行端</h2>
+                <span class="sys-group-meta" id="agents-cli-summary"></span>
+              </div>
+              <section class="card sys-agents-card" id="agents-cli-panel"></section>
+            </div>
+
+            <div class="sys-group" id="agents-ocx-group">
+              <div class="sys-group-head">
+                <h2 data-i18n="agents.ocxTitle">OpenCodex OAuth 账号池</h2>
+                <span class="sys-group-meta" id="agents-ocx-summary"></span>
+              </div>
+              <section class="card" id="agents-ocx-panel"></section>
+            </div>
+          </div>
         </section>
 
+        <!-- ================= SYSTEM (macOS SYSTEM SETTINGS STYLE) ================= -->
         <section class="view" data-view-panel="system" hidden>
-          <div class="grid-2">
-            <section class="card"><header class="card-head"><div><span class="eyebrow">Runtime</span><h2 data-i18n="sys.runtime">运行时</h2></div></header><div id="sys-runtime" class="def-grid"></div></section>
-            <section class="card"><header class="card-head"><div><span class="eyebrow">Budget</span><h2 data-i18n="sys.budget">预算与缓存配置</h2></div></header><div id="sys-budget" class="def-grid"></div></section>
+          <div class="sys-shell">
+            <div class="sys-subnav">
+              <div class="segmented-control" role="tablist" aria-label="System sections">
+                <button type="button" class="seg-btn sys-tab active" data-systab="environment" data-i18n="sys.tabEnv">环境与连接</button>
+                <button type="button" class="seg-btn sys-tab" data-systab="routing" data-i18n="sys.tabRouting">模型与角色</button>
+                <button type="button" class="seg-btn sys-tab" data-systab="cache" data-i18n="sys.tabCache">缓存诊断</button>
+              </div>
+            </div>
+
+            <div class="sys-pane" data-syspane="environment">
+              <div class="sys-group">
+                <div class="sys-group-head">
+                  <h2 data-i18n="sys.agents">执行端与 OAuth 登录</h2>
+                  <span class="sys-group-meta" id="sys-agents-summary"></span>
+                </div>
+                <section class="card" id="sys-agents-panel"></section>
+              </div>
+
+              <div class="sys-group">
+                <div class="sys-group-head">
+                  <h2 data-i18n="sys.liteMcp">轻量编排 MCP</h2>
+                  <div class="segmented-control mcp-fmt-toggle" role="group" aria-label="MCP config format">
+                    <button type="button" class="seg-btn mcp-fmt-btn active" data-mcp-fmt="antigravity">Antigravity</button>
+                    <button type="button" class="seg-btn mcp-fmt-btn" data-mcp-fmt="json">JSON</button>
+                    <button type="button" class="seg-btn mcp-fmt-btn" data-mcp-fmt="toml">TOML</button>
+                    <button type="button" class="seg-btn mcp-fmt-btn" data-mcp-fmt="opencode">OpenCode</button>
+                  </div>
+                </div>
+                <section class="card mcp-connect-card">
+                  <div class="mcp-connect-body">
+                    <p data-i18n="sys.liteMcpDesc">让 Antigravity、Claude Code、Codex 或 Cursor 直接作为总控协调多个本地 CLI Worker（支持并行、DAG 依赖、收件箱回执与写入审批门）。</p>
+                    <div class="mcp-cmd-bar">
+                      <code id="mcp-lite-cmd">python -m lightworker mcp-config --lite --format antigravity</code>
+                      <button type="button" class="btn subtle pill" data-copy-mcp-lite data-i18n="sys.copyBtn">复制命令</button>
+                      <button type="button" class="btn primary pill" id="sys-ag-mcp-btn" data-ag-mcp="install" data-i18n="agents.installAgMcp">接入 Antigravity</button>
+                    </div>
+                    <div class="mcp-tools-row" aria-label="MCP tools">
+                      <span class="tool-pill">run_open</span>
+                      <span class="tool-pill">worker_spawn</span>
+                      <span class="tool-pill">run_check</span>
+                      <span class="tool-pill">worker_read</span>
+                      <span class="tool-pill">gate_decide</span>
+                      <span class="tool-pill">worker_control</span>
+                      <span class="tool-pill">run_note</span>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <div class="sys-group">
+                <div class="sys-group-head">
+                  <h2 data-i18n="sys.gateways">网关状态</h2>
+                </div>
+                <section class="card">
+                  <div class="settings-list" id="sys-gateways"></div>
+                </section>
+              </div>
+
+              <div class="grid-2 sys-lists-grid">
+                <div class="sys-group">
+                  <div class="sys-group-head">
+                    <h2 data-i18n="sys.runtime">运行环境</h2>
+                  </div>
+                  <section class="card">
+                    <dl id="sys-runtime" class="settings-list"></dl>
+                  </section>
+                </div>
+                <div class="sys-group">
+                  <div class="sys-group-head">
+                    <h2 data-i18n="sys.budget">并发与缓存参数</h2>
+                  </div>
+                  <section class="card">
+                    <dl id="sys-budget" class="settings-list"></dl>
+                  </section>
+                </div>
+              </div>
+            </div>
+
+            <div class="sys-pane" data-syspane="routing" hidden>
+              <div class="sys-group">
+                <div class="sys-group-head">
+                  <h2 data-i18n="sys.modelCatalog">模型目录与实时同步</h2>
+                  <div class="funnel-chips" id="models-funnel"></div>
+                </div>
+                <section class="card model-sync-card" id="sys-model-sync-card"></section>
+              </div>
+              <div class="sys-group">
+                <div class="sys-group-head">
+                  <h2 data-i18n="sys.profiles">Worker Profile</h2>
+                </div>
+                <section class="card">
+                  <div class="table-wrap"><table>
+                    <thead><tr>
+                      <th data-i18n="sys.colProfile">Profile</th>
+                      <th data-i18n="sys.colDesc">用途</th>
+                      <th data-i18n="sys.colModel">模型</th>
+                      <th data-i18n="sys.colEffort">强度</th>
+                      <th data-i18n="sys.colGateway">网关</th>
+                      <th>Kinds</th>
+                    </tr></thead>
+                    <tbody id="sys-profiles"></tbody>
+                  </table></div>
+                </section>
+              </div>
+              <div class="sys-group">
+                <div class="sys-group-head">
+                  <h2 data-i18n="sys.models">模型路由</h2>
+                </div>
+                <section class="card">
+                  <div class="table-wrap"><table>
+                    <thead><tr>
+                      <th data-i18n="sys.colModel">模型</th>
+                      <th data-i18n="sys.colProvider">提供方</th>
+                      <th data-i18n="sys.colBilling">计费</th>
+                      <th data-i18n="sys.colPrimary">主网关</th>
+                      <th data-i18n="sys.colFallback">备用</th>
+                      <th data-i18n="sys.colCaps">能力</th>
+                      <th data-i18n="sys.colRoutable">可路由</th>
+                    </tr></thead>
+                    <tbody id="sys-models"></tbody>
+                  </table></div>
+                </section>
+              </div>
+            </div>
+
+            <div class="sys-pane" data-syspane="cache" hidden>
+              <div class="cache-toolbar">
+                <label class="cache-filter-field">
+                  <span data-i18n="cache.filterModel">模型范围</span>
+                  <select id="cache-model-filter"></select>
+                </label>
+                <div class="segmented-control cache-win-toggle" role="group" aria-label="Cache time window">
+                  <button type="button" class="seg-btn cache-win-btn active" data-cache-win="3600" data-i18n="cache.win1h">1 小时</button>
+                  <button type="button" class="seg-btn cache-win-btn" data-cache-win="86400" data-i18n="cache.win24h">24 小时</button>
+                  <button type="button" class="seg-btn cache-win-btn" data-cache-win="604800" data-i18n="cache.win7d">7 天</button>
+                </div>
+              </div>
+              <div class="card" id="cache-target-card"></div>
+              <div class="sys-group">
+                <div class="sys-group-head">
+                  <h2 data-i18n="cache.byModelTitle">按模型缓存分布</h2>
+                  <span class="sys-group-meta" id="cache-by-model-meta"></span>
+                </div>
+                <section class="card">
+                  <div class="table-wrap">
+                    <table>
+                      <thead><tr>
+                        <th data-i18n="sys.colModel">模型</th>
+                        <th data-i18n="cache.colColdWarm">冷 / 暖样本</th>
+                        <th data-i18n="cache.colVerified">已核验</th>
+                        <th data-i18n="cache.colTokens">缓存 / 输入 Token</th>
+                        <th data-i18n="cache.colHit">暖命中率</th>
+                      </tr></thead>
+                      <tbody id="cache-by-model-body"></tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+              <div class="sys-group">
+                <div class="sys-group-head">
+                  <h2 data-i18n="cache.title">缓存 Cohort 明细</h2>
+                </div>
+                <section class="card">
+                  <div class="table-wrap">
+                    <table>
+                      <thead><tr>
+                        <th>Cohort</th>
+                        <th data-i18n="cache.colPath">网关 / 模型</th>
+                        <th data-i18n="cache.colStatus">状态</th>
+                        <th data-i18n="cache.colSamples">样本</th>
+                        <th data-i18n="cache.colHit">命中率</th>
+                      </tr></thead>
+                      <tbody id="cache-cohort-body"></tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            </div>
           </div>
-          <section class="card">
-            <header class="card-head"><div><span class="eyebrow">Gateways</span><h2 data-i18n="sys.gateways">网关</h2></div></header>
-            <div class="table-wrap"><table>
-              <thead><tr><th data-i18n="sys.colName">名称</th><th data-i18n="sys.colProto">协议</th><th data-i18n="sys.colCaps">能力</th><th data-i18n="sys.colCatalog">目录</th><th data-i18n="sys.colCred">凭据</th><th data-i18n="sys.colReach">连接</th></tr></thead>
-              <tbody id="sys-gateways"></tbody>
-            </table></div>
-          </section>
-          <section class="card">
-            <header class="card-head">
-              <div><span class="eyebrow">Models</span><h2 data-i18n="sys.models">模型路由</h2></div>
-              <div class="funnel-chips" id="models-funnel"></div>
-            </header>
-            <div class="table-wrap"><table>
-              <thead><tr><th data-i18n="sys.colModel">模型</th><th data-i18n="sys.colProvider">提供方</th><th data-i18n="sys.colBilling">计费</th><th data-i18n="sys.colPrimary">主网关</th><th data-i18n="sys.colFallback">备用</th><th data-i18n="sys.colCaps">能力</th><th data-i18n="sys.colRoutable">可路由</th></tr></thead>
-              <tbody id="sys-models"></tbody>
-            </table></div>
-          </section>
-          <section class="card">
-            <header class="card-head"><div><span class="eyebrow">Profiles</span><h2 data-i18n="sys.profiles">Worker Profile</h2></div></header>
-            <div class="table-wrap"><table>
-              <thead><tr><th data-i18n="sys.colProfile">Profile</th><th data-i18n="sys.colDesc">用途</th><th data-i18n="sys.colModel">模型</th><th data-i18n="sys.colEffort">强度</th><th data-i18n="sys.colGateway">网关</th><th>Kinds</th></tr></thead>
-              <tbody id="sys-profiles"></tbody>
-            </table></div>
-          </section>
         </section>
 
       </main>
     </div>
   </div>
 
+  <!-- ================= NEW TASK DIALOG ================= -->
   <dialog id="task-dialog" class="modal">
     <form method="dialog" class="modal-card" id="task-form-shell">
       <div class="modal-header">
-        <div><span class="eyebrow">Dispatch</span><h2 data-i18n="dlg.title">创建协作任务</h2></div>
+        <div>
+          <h2 data-i18n="dlg.title">创建协作任务</h2>
+          <p class="modal-sub" data-i18n="dlg.sub">先填写目标和目录，底层模型与路由默认自动选择。</p>
+        </div>
         <button type="button" class="icon-btn" id="close-task-dialog" data-i18n-aria="common.close" aria-label="关闭">×</button>
       </div>
       <div class="tabs" role="tablist">
-        <button type="button" class="tab" data-tab="template" data-i18n="dlg.tabTemplate">编排模板</button>
         <button type="button" class="tab active" data-tab="orchestrate" data-i18n="dlg.tabOrch">自动规划</button>
+        <button type="button" class="tab" data-tab="template" data-i18n="dlg.tabTemplate">编排模板</button>
         <button type="button" class="tab" data-tab="single" data-i18n="dlg.tabSingle">单个 Worker</button>
       </div>
 
       <div class="tab-pane active" id="pane-orchestrate">
-        <label><span data-i18n="dlg.objective">目标</span><textarea id="orchestrate-objective" rows="5" required data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea></label>
+        <label><span data-i18n="dlg.objective">目标</span><textarea id="orchestrate-objective" rows="4" required data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea></label>
         <div class="form-grid">
-          <label><span data-i18n="dlg.workspace">工作区</span><input id="orchestrate-workspace" required placeholder="C:\path\to\project"></label>
+          <label><span data-i18n="dlg.workspace">工作区</span><input id="orchestrate-workspace" list="workspace-history-list" required placeholder="C:\projects\my-app"></label>
           <label><span data-i18n="dlg.mode">执行模式</span><select id="orchestrate-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>
-          <label><span data-i18n="dlg.plannerModel">Planner 模型</span><select id="orchestrate-model"></select></label>
-          <label><span data-i18n="dlg.plannerProfile">Planner Profile</span><select id="orchestrate-profile"></select></label>
-          <label><span data-i18n="dlg.gateway">网关</span><select id="orchestrate-gateway"></select></label>
-          <label><span data-i18n="dlg.maxSub">最大子任务</span><input id="orchestrate-max" type="number" min="1" max="6" value="6"></label>
         </div>
-        <label><span data-i18n="dlg.contextPack">共享 Context Pack（可选，最多 32KiB）</span><textarea id="orchestrate-context-pack" rows="4" data-i18n-ph="dlg.contextPackPh" placeholder="仅填写多次任务都需要的稳定、已审阅上下文；不要填密钥或动态日志。"></textarea></label>
-        <button type="button" class="btn primary wide" id="submit-orchestrate" data-i18n="dlg.submitOrch">生成任务 DAG</button>
+        <details class="adv-disclosure">
+          <summary data-i18n="composer.advanced">高级选项（默认自动路由，通常无需修改）</summary>
+          <div class="form-grid">
+            <label><span data-i18n="dlg.plannerModel">Planner 模型</span><select id="orchestrate-model"></select></label>
+            <label><span data-i18n="dlg.plannerProfile">Planner Profile</span><select id="orchestrate-profile"></select></label>
+            <label><span data-i18n="dlg.gateway">网关</span><select id="orchestrate-gateway"></select></label>
+            <label><span data-i18n="dlg.maxSub">最大子任务</span><input id="orchestrate-max" type="number" min="1" max="6" value="6"></label>
+          </div>
+          <label><span data-i18n="dlg.contextPack">共享 Context Pack（可选，最多 32KiB）</span><textarea id="orchestrate-context-pack" rows="3" data-i18n-ph="dlg.contextPackPh" placeholder="仅填写多次任务都需要的稳定、已审阅上下文；不要填密钥或动态日志。"></textarea></label>
+        </details>
+        <button type="button" class="btn primary pill wide" id="submit-orchestrate" data-i18n="dlg.submitOrch">生成任务 DAG</button>
       </div>
 
-      <div class="tab-pane" id="pane-template">
+      <div class="tab-pane" id="pane-template" hidden>
         <input type="hidden" id="template-id" value="">
         <div class="dlg-pattern-filters" id="dlg-pattern-filters" role="tablist"></div>
         <div class="dlg-pattern-gallery" id="dlg-pattern-gallery" role="listbox"></div>
-        <p class="hint" id="template-hint" data-i18n="dlg.templateHint">选择研究型拓扑模板，一键展开为固定 DAG 或引导式 Planner。</p>
+        <p class="hint" id="template-hint" data-i18n="dlg.templateHint">选择协作模板，一键展开为固定任务图或引导式 Planner。</p>
         <label><span data-i18n="dlg.objective">目标</span><textarea id="template-objective" rows="3" required data-i18n-ph="dlg.objectivePh" placeholder="例如：检查登录模块的可靠性，拆成并行只读调查并汇总证据。"></textarea></label>
         <div class="form-grid">
-          <label><span data-i18n="dlg.workspace">工作区</span><input id="template-workspace" required placeholder="C:\path\to\project"></label>
+          <label><span data-i18n="dlg.workspace">工作区</span><input id="template-workspace" list="workspace-history-list" required placeholder="C:\projects\my-app"></label>
           <label><span data-i18n="dlg.mode">执行模式</span><select id="template-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>
-          <label><span data-i18n="dlg.harness">Worker 执行端</span><select id="template-harness"><option value="">default</option></select></label>
-          <label><span data-i18n="dlg.model">模型</span><select id="template-model"></select></label>
-          <label><span data-i18n="dlg.gateway">网关</span><select id="template-gateway"></select></label>
-          <label><span data-i18n="dlg.maxSub">最大子任务</span><input id="template-max" type="number" min="1" max="12" value="6"></label>
         </div>
-        <button type="button" class="btn primary wide" id="submit-template" data-i18n="dlg.submitTemplate">一键编排</button>
+        <details class="adv-disclosure">
+          <summary data-i18n="composer.advanced">高级选项（默认自动路由，通常无需修改）</summary>
+          <div class="form-grid">
+            <label><span data-i18n="dlg.harness">Worker 执行端</span><select id="template-harness"><option value="">default</option></select></label>
+            <label><span data-i18n="dlg.model">模型</span><select id="template-model"></select></label>
+            <label><span data-i18n="dlg.gateway">网关</span><select id="template-gateway"></select></label>
+            <label><span data-i18n="dlg.maxSub">最大子任务</span><input id="template-max" type="number" min="1" max="12" value="6"></label>
+          </div>
+        </details>
+        <button type="button" class="btn primary pill wide" id="submit-template" data-i18n="dlg.submitTemplate">一键编排</button>
       </div>
 
-      <div class="tab-pane" id="pane-single">
-        <label><span data-i18n="dlg.singleObjective">任务目标</span><textarea id="single-objective" rows="5" required data-i18n-ph="dlg.singleObjectivePh" placeholder="给 Worker 一个边界清楚、可验证的目标。"></textarea></label>
+      <div class="tab-pane" id="pane-single" hidden>
+        <label><span data-i18n="dlg.singleObjective">任务目标</span><textarea id="single-objective" rows="4" required data-i18n-ph="dlg.singleObjectivePh" placeholder="给 Worker 一个边界清楚、可验证的目标。"></textarea></label>
         <div class="form-grid">
-          <label><span data-i18n="dlg.workspace">工作区</span><input id="single-workspace" required placeholder="C:\path\to\project"></label>
-          <label><span data-i18n="dlg.kind">角色</span><select id="single-kind"><option value="explore">Explorer</option><option value="review">Reviewer</option><option value="execute">Executor</option></select></label>
-          <label><span data-i18n="dlg.workerProfile">Worker Profile</span><select id="single-profile"></select></label>
-          <label><span data-i18n="dlg.model">模型</span><select id="single-model"></select></label>
-          <label><span data-i18n="dlg.gateway">网关</span><select id="single-gateway"></select></label>
-          <label><span data-i18n="dlg.channel">执行通道</span><select id="single-channel"><option value="lightworker_worker">LightWorker Worker</option><option value="native_subagent" data-i18n="dlg.channelNative">OpenCodex 原生子代理</option></select></label>
-          <label><span data-i18n="dlg.harness">Worker 执行端</span><select id="single-harness"><option value="codex">Codex</option><option value="zcode">ZCode</option></select></label>
-          <label><span data-i18n="dlg.capabilities">所需能力</span><input id="single-capabilities" data-i18n-ph="dlg.capabilitiesPh" placeholder="例如：web_search"></label>
-          <label><span data-i18n="dlg.effort">推理强度</span><select id="single-effort"><option value="" data-i18n="dlg.effortAuto">按 Profile / 自动路由</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
-          <label><span data-i18n="dlg.mode">执行模式</span><select id="single-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>
-          <label><span data-i18n="dlg.timeout">超时（秒）</span><input id="single-timeout" type="number" min="10" max="86400" value="1800"></label>
+          <label><span data-i18n="dlg.workspace">工作区</span><input id="single-workspace" list="workspace-history-list" required placeholder="C:\projects\my-app"></label>
+          <label><span data-i18n="dlg.kind">角色</span><select id="single-kind"><option value="explore">Explorer（只读调研）</option><option value="review">Reviewer（独立审查）</option><option value="execute">Executor（修改代码）</option></select></label>
         </div>
-        <label><span data-i18n="dlg.success">成功条件</span><input id="single-success" data-i18n-ph="dlg.successPh" placeholder="例如：列出文件证据并给出可复现命令"></label>
-        <label><span data-i18n="dlg.contextPack">共享 Context Pack（可选，最多 32KiB）</span><textarea id="single-context-pack" rows="4" data-i18n-ph="dlg.contextPackPh2" placeholder="相同 Cohort 的 Worker 使用完全相同的稳定上下文。"></textarea></label>
-        <button type="button" class="btn primary wide" id="submit-single" data-i18n="dlg.submitSingle">提交 Worker</button>
+        <details class="adv-disclosure">
+          <summary data-i18n="composer.advanced">高级选项（默认自动路由，通常无需修改）</summary>
+          <div class="form-grid">
+            <label><span data-i18n="dlg.harness">Worker 执行端</span><select id="single-harness"><option value="codex">Codex</option><option value="zcode">ZCode</option></select></label>
+            <label><span data-i18n="dlg.mode">执行模式</span><select id="single-mode"><option value="auto_readonly" data-i18n="dlg.modeAutoReadonly">auto_readonly（推荐）</option><option value="plan_only">plan_only</option><option value="auto_execute">auto_execute</option></select></label>
+            <label><span data-i18n="dlg.workerProfile">Worker Profile</span><select id="single-profile"></select></label>
+            <label><span data-i18n="dlg.model">模型</span><select id="single-model"></select></label>
+            <label><span data-i18n="dlg.gateway">网关</span><select id="single-gateway"></select></label>
+            <label><span data-i18n="dlg.channel">执行通道</span><select id="single-channel"><option value="lightworker_worker">LightWorker Worker</option><option value="native_subagent" data-i18n="dlg.channelNative">Codex 原生子代理桥接</option></select></label>
+            <label><span data-i18n="dlg.effort">推理强度</span><select id="single-effort"><option value="" data-i18n="dlg.effortAuto">按 Profile / 自动路由</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
+            <label><span data-i18n="dlg.timeout">超时（秒）</span><input id="single-timeout" type="number" min="10" max="86400" value="1800"></label>
+            <label><span data-i18n="dlg.capabilities">所需能力</span><input id="single-capabilities" data-i18n-ph="dlg.capabilitiesPh" placeholder="例如：web_search"></label>
+            <label><span data-i18n="dlg.success">成功条件</span><input id="single-success" data-i18n-ph="dlg.successPh" placeholder="例如：列出文件证据并给出可复现命令"></label>
+          </div>
+          <label><span data-i18n="dlg.contextPack">共享 Context Pack（可选，最多 32KiB）</span><textarea id="single-context-pack" rows="3" data-i18n-ph="dlg.contextPackPh2" placeholder="相同 Cohort 的 Worker 使用完全相同的稳定上下文。"></textarea></label>
+        </details>
+        <button type="button" class="btn primary pill wide" id="submit-single" data-i18n="dlg.submitSingle">提交 Worker</button>
       </div>
     </form>
   </dialog>
 
+  <!-- ================= TASK DETAIL DRAWER ================= -->
   <aside class="drawer" id="task-drawer" aria-hidden="true">
     <div class="drawer-head">
-      <div><span class="eyebrow" id="detail-kind">Task</span><h2 id="detail-title" data-i18n="detail.title">任务详情</h2></div>
-      <button class="icon-btn" id="close-drawer" data-i18n-aria="common.close" aria-label="关闭">×</button>
+      <div class="drawer-head-copy">
+        <span class="tag" id="detail-kind">Task</span>
+        <h2 id="detail-title" data-i18n="detail.title">任务详情</h2>
+      </div>
+      <button type="button" class="icon-btn" id="close-drawer" data-i18n-aria="common.close" aria-label="关闭">×</button>
     </div>
     <div class="detail-meta" id="detail-meta"></div>
     <div class="detail-actions" id="detail-actions"></div>
     <div class="drawer-tabs" role="tablist">
-      <button type="button" class="dtab active" data-dtab="overview" data-i18n="detail.tabOverview">概览</button>
-      <button type="button" class="dtab" data-dtab="result" data-i18n="detail.tabResult">结果</button>
-      <button type="button" class="dtab" data-dtab="governance" data-i18n="detail.tabGovernance">治理</button>
+      <button type="button" class="dtab active" data-dtab="summary" data-i18n="detail.tabSummary">结论摘要</button>
       <button type="button" class="dtab" data-dtab="events" data-i18n="detail.tabEvents">时间线</button>
+      <button type="button" class="dtab" data-dtab="result" data-i18n="detail.tabResult">原始 JSON</button>
+      <button type="button" class="dtab" data-dtab="governance" data-i18n="detail.tabGovernance">技术与治理</button>
     </div>
-    <div class="dpane active" data-dpane="overview">
-      <section><h3 data-i18n="detail.objective">目标</h3><p class="objective" id="detail-objective"></p></section>
-      <section><h3 data-i18n="detail.route">路由审计</h3><pre id="detail-route" class="code"></pre></section>
+    <div class="dpane active" data-dpane="summary">
+      <section>
+        <h3 data-i18n="detail.objective">任务目标</h3>
+        <p class="objective" id="detail-objective"></p>
+      </section>
+      <section id="detail-summary-view"></section>
     </div>
-    <div class="dpane" data-dpane="result">
+    <div class="dpane" data-dpane="events" hidden>
+      <section><h3 data-i18n="detail.events">事件时间线</h3><div class="timeline" id="detail-events"></div></section>
+    </div>
+    <div class="dpane" data-dpane="result" hidden>
       <section><h3 data-i18n="detail.result">结构化结果</h3><pre id="detail-result" class="code"></pre></section>
     </div>
-    <div class="dpane" data-dpane="governance">
+    <div class="dpane" data-dpane="governance" hidden>
+      <section><h3 data-i18n="detail.route">路由审计</h3><pre id="detail-route" class="code"></pre></section>
       <section><h3 data-i18n="detail.governance">预算与 Schema</h3><pre id="detail-governance" class="code"></pre></section>
-    </div>
-    <div class="dpane" data-dpane="events">
-      <section><h3 data-i18n="detail.events">事件时间线</h3><div class="timeline" id="detail-events"></div></section>
     </div>
   </aside>
   <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
 
+  <!-- ================= SPOTLIGHT COMMAND PALETTE ================= -->
   <dialog id="palette" class="palette-modal">
     <div class="palette">
       <div class="palette-input">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <input id="palette-search" type="text" data-i18n-ph="palette.ph" placeholder="搜索任务或命令…" autocomplete="off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m16 16 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <input id="palette-search" type="text" data-i18n-ph="palette.ph" placeholder="搜索任务或快捷命令…" autocomplete="off">
         <kbd>Esc</kbd>
       </div>
       <div class="palette-list" id="palette-list" role="listbox"></div>
