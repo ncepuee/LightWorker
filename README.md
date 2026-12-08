@@ -6,7 +6,7 @@
 
 <p align="center">English | <a href="README_CN.md">中文</a></p>
 
-<p align="center"><strong>Local-first multi-agent delegation and approval control for Codex and ZCode.</strong></p>
+<p align="center"><strong>Local-first multi-agent delegation and approval control for native harnesses.</strong></p>
 
 <p align="center">
   <a href="https://openai.com/codex/"><img alt="Codex" src="https://img.shields.io/badge/Release_harness-Codex-1C5ED6"></a>
@@ -25,13 +25,31 @@
   <a href="#installation">Installation</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#web-console">Web Console</a> ·
-  <a href="#codex-mcp">Codex MCP</a> ·
+  <a href="#native-harnesses">Native harnesses</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="https://github.com/ncepuee/LightWorker/releases">Releases</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-LightWorker is a lightweight, local-first multi-agent task runner with no third-party Python runtime dependencies. It provides specialized worker harnesses for OpenAI Codex and ZCode / GLM CLI, plus a declarative profile layer for other headless agent CLIs (Claude Code, Cursor, Gemini, OpenCode, WorkBuddy Code, Aider, Goose, and more). Read-only tasks are routed to CLI profiles with enforced read-only mode by default; others need an explicit `allow_unenforced_readonly = true`. It persists the task DAG in SQLite, and uses an isolated Git worktree for write tasks.
+<p align="center">
+  <a href="https://lobehub.com/icons/antigravity"><img src="lightworker/web/antigravity-icon.svg" alt="Antigravity" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/codex"><img src="lightworker/web/codex-icon.svg" alt="Codex" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/deepseek"><img src="lightworker/web/deepseek-icon.svg" alt="DeepSeek Harness" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/cursor"><img src="lightworker/web/cursor-icon.svg" alt="Grok Build" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/opencode"><img src="lightworker/web/opencode-icon.svg" alt="OpenCode" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/workbuddy"><img src="lightworker/web/workbuddy-icon.svg" alt="WorkBuddy" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/zhipu"><img src="lightworker/web/zhipu-icon.svg" alt="ZCode" width="28" height="28"></a>
+</p>
+
+<p align="center"><sub>Antigravity · Codex · DeepSeek Harness · Grok Build · OpenCode · WorkBuddy · ZCode<br>Icons from <a href="https://lobehub.com/icons">LobeHub</a>. Grok Build uses the Cursor mark. ZCode uses the Zhipu mark.</sub></p>
+
+LightWorker is a lightweight, local-first multi-agent task runner with no third-party Python runtime dependencies. Native harness support covers Antigravity, Codex, DeepSeek Harness, Grok Build, OpenCode, WorkBuddy, and ZCode: the Agents page shows sign-in and MCP setup, and the same client can run tasks as a worker. A declarative profile layer also covers other headless CLIs such as Claude Code, Gemini, Aider, and Goose. Read-only tasks are routed to CLI profiles with enforced read-only mode by default; others need an explicit `allow_unenforced_readonly = true`. It persists the task DAG in SQLite, and uses an isolated Git worktree for write tasks.
 
 **New in v0.10.0.** The Agents page brings together sign-in status and LightWorker MCP setup for Antigravity, Codex, DeepSeek Harness, Grok Build, OpenCode and WorkBuddy. Use the seven-tool lite mode to coordinate runs, dispatch workers and handle approvals. [Release notes](RELEASE_NOTES_v0.10.0.md)
 
@@ -39,7 +57,7 @@ LightWorker is a lightweight, local-first multi-agent task runner with no third-
 
 | Capability | What it does |
 |---|---|
-| Multi Worker Harness | Specialized Codex + ZCode workers, plus configurable generic CLI profiles (`claude`, `cursor`, `gemini`, `opencode`, …) |
+| Native harnesses | Agents-page setup and worker dispatch for Antigravity, Codex, DeepSeek Harness, Grok Build, OpenCode, WorkBuddy, and ZCode, plus other CLI profiles (`claude`, `gemini`, `aider`, …) |
 | ZCode Auto-Detection | Zero-config discovery for standard ZCode installation paths: `%ProgramFiles%` / `%LOCALAPPDATA%` on Windows, `/Applications/ZCode.app` or `~/Applications/ZCode.app` on macOS |
 | Persistent task DAG | SQLite WAL stores tasks, dependencies, events, PIDs, results, and worktree information |
 | Codex-native bridge | Durable native dispatch tickets, lease protection, native thread IDs, and host callbacks for `spawn_agent` / wait results |
@@ -47,7 +65,7 @@ LightWorker is a lightweight, local-first multi-agent task runner with no third-
 | One-click orchestration templates | Research-backed topologies (Magentic, Google ADK/Mass, maker–checker, debate, blackboard, …) as fixed DAGs or guided planners — see [ORCHESTRATION_PATTERNS.md](docs/ORCHESTRATION_PATTERNS.md) |
 | Reasoning-aware routing | Mechanical tasks go to DeepSeek V4 Flash by default; complex tasks use `gpt-6.2-sol` |
 | Approval and isolation | `auto_readonly` runs read-only tasks automatically; write tasks wait for approval and enter an isolated Git worktree |
-| Three control surfaces | CLI, Codex MCP, and the local Web Console share the same scheduler and state store |
+| Three control surfaces | CLI, native harness MCP, and the local Web Console share the same scheduler and state store |
 | Measurable cache optimization | Prompt Protocol v5, strict Cache Cohort v2 isolation, explicit Context Packs, cache-affinity scheduling, and verified warm-cache metrics |
 | Dual-gateway profiles | Named Planner, fast, deep, and review profiles can route through OpenCodex or CLIProxyAPI with explicit fallback and route audits |
 | Capability-aware routing | Tasks declare required capabilities (e.g. `web_search`); gateways that lack them are excluded up front and fail closed instead of silently degrading |
@@ -71,8 +89,8 @@ See [SECURITY.md](SECURITY.md) for the full threat model and how to report vulne
 
 - Python 3.11+
 - Git
-- Codex CLI or ZCode CLI (Auto-detected on Windows)
-- A working Codex / ZCode login or a configured model gateway
+- One supported harness CLI: Antigravity, Codex, DeepSeek Harness (`dsh`), Grok Build (`grok` or `agent`), OpenCode, WorkBuddy, ZCode (auto-detected on Windows and macOS), or another `[agents.*]` profile
+- A working login for that harness, or a configured model gateway
 - CLIProxyAPI/OpenCodex Proxy on the current machine (when using non-OpenAI models)
 
 The local development verification environment is Python 3.13, Git 2.51, Codex CLI, ZCode CLI, and SQLite 3.51.
@@ -175,6 +193,22 @@ lightworker web
 
 The default dashboard listens on port 8766. [Open the Web Console](http://127.0.0.1:8766/).
 
+## Native harnesses
+
+LightWorker registers with the clients you already run, then dispatches tasks back to those harnesses. Open **Agents** in the Web Console for login state and MCP setup. Lite mode exposes seven tools for runs, workers, and approvals. Full mode adds the planner, task graph, and, on Codex, the native subagent bridge. [Open the Agents page](http://127.0.0.1:8766/#/agents).
+
+| | Harness | MCP setup | Worker |
+|---|---|---|---|
+| <img src="lightworker/web/antigravity-icon.svg" alt="" width="20" height="20"> | [Antigravity](https://lobehub.com/icons/antigravity) | `lightworker mcp-install --target antigravity` writes `~/.gemini/config/mcp_config.json` | `antigravity` |
+| <img src="lightworker/web/codex-icon.svg" alt="" width="20" height="20"> | [Codex](https://lobehub.com/icons/codex) | `lightworker mcp-install --target codex` writes `$CODEX_HOME/config.toml` | `CodexWorker` |
+| <img src="lightworker/web/deepseek-icon.svg" alt="" width="20" height="20"> | [DeepSeek Harness](https://lobehub.com/icons/deepseek) | `lightworker mcp-install --target dsh` writes a plugin bundle you add from the Plugins page | `dsh` |
+| <img src="lightworker/web/cursor-icon.svg" alt="" width="20" height="20"> | [Grok Build](https://lobehub.com/icons/cursor) | `lightworker mcp-install --target grok` writes `~/.grok/config.toml` (`GROK_HOME` overrides the directory) | `grok`, `cursor` |
+| <img src="lightworker/web/opencode-icon.svg" alt="" width="20" height="20"> | [OpenCode](https://lobehub.com/icons/opencode) | `lightworker mcp-install --target opencode` writes the user OpenCode config | `opencode` |
+| <img src="lightworker/web/workbuddy-icon.svg" alt="" width="20" height="20"> | [WorkBuddy](https://lobehub.com/icons/workbuddy) | `lightworker mcp-install --target workbuddy` writes `~/.workbuddy/mcp.json` | `workbuddy` |
+| <img src="lightworker/web/zhipu-icon.svg" alt="" width="20" height="20"> | [ZCode](https://lobehub.com/icons/zhipu) | Worker harness with zero-config path detection. There is no separate MCP installer | `ZCodeWorker` |
+
+`lightworker submit --harness <name>` selects the worker. The sections below are the per-client steps.
+
 ## Codex MCP
 
 Open **Agents → Native Codex Integration** and click **Connect Codex**. Lite mode exposes seven tools for coordinating runs, workers and approvals. Select **Full** to add the planner, task graph and native subagent bridge. The card shows the local Codex login and the registered toolset. [Open the Agents page](http://127.0.0.1:8766/#/agents).
@@ -222,3 +256,24 @@ python -m lightworker mcp-install --target dsh
 Use `--full` for the complete toolset (it regenerates the bundle) and `--remove` to delete the generated bundle; removal is refused while DSH has the plugin installed. DSH strips environment variables whose names contain `KEY`, `PASSWORD`, `SECRET` or `TOKEN`, plus `DSH_*`, from MCP child processes — a gateway that reads keys from the environment needs another credential source in the LightWorker config.
 
 DSH also works as a worker harness: the built-in `dsh` profile runs one task through `dsh headless --json` (read-only tasks use `--permission-mode read-only`, write tasks `workspace-write`, and approvals are fixed to `never`), so the `dsh` CLI must be on PATH and the headless profile must be able to resolve model credentials (`DEEPSEEK_API_KEY` or a `.env` file).
+
+## Antigravity
+
+**Agents → Antigravity native integration** registers LightWorker in `~/.gemini/config/mcp_config.json`. The card shows whether the desktop app and CLI are present and whether the `lightworker` server entry is configured.
+
+```bash
+python -m lightworker mcp-install --target antigravity
+python -m lightworker mcp-config --format antigravity
+```
+
+Use `--full` for the complete toolset and `--remove` to disconnect. Antigravity Desktop uses the signed-in Google account. The built-in `antigravity` profile runs tasks through the Antigravity CLI.
+
+## Grok Build
+
+**Agents → Grok Build native integration** discovers the CLI on `PATH` and under `~/.grok/bin`, then registers LightWorker in `~/.grok/config.toml` with the same `[mcp_servers.lightworker]` tables Codex uses. Set `GROK_HOME` when the config lives somewhere else. The card reports local login without reading credential values.
+
+```bash
+python -m lightworker mcp-install --target grok
+```
+
+Use `--full` for the complete toolset and `--remove` to disconnect. Open a new Grok Build session to load the tools. The `grok` and `cursor` worker profiles can run an approved single-turn write task.

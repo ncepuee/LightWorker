@@ -6,7 +6,7 @@
 
 <p align="center"><a href="README.md">English</a> | 中文</p>
 
-<p align="center"><strong>面向 Codex 与 ZCode 的本地优先多 Agent 委派与审批控制调度器。</strong></p>
+<p align="center"><strong>面向多种原生 Harness 的本地优先多 Agent 委派与审批控制调度器。</strong></p>
 
 <p align="center">
   <a href="https://openai.com/codex/"><img alt="Codex" src="https://img.shields.io/badge/Release_harness-Codex-1C5ED6"></a>
@@ -22,19 +22,37 @@
 </p>
 
 <p align="center">
-  <a href="#快速开始">快速开始</a> ·
+  <a href="#快速安装">快速安装</a> ·
   <a href="#本地管理页">Web Console</a> ·
-  <a href="#接入-codex-mcp">Codex MCP</a> ·
+  <a href="#原生-harness">原生 Harness</a> ·
   <a href="SECURITY.md">安全策略</a> ·
   <a href="https://github.com/ncepuee/LightWorker/releases">Releases</a> ·
   <a href="CONTRIBUTING.md">贡献</a>
 </p>
 
-LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker Runner。它支持 OpenAI Codex 与 ZCode / GLM CLI 专用 Worker，并可通过声明式 Agent Profile 接入 Claude Code、Cursor、Gemini、OpenCode 等主流 headless Agent CLI；用 SQLite 保存任务 DAG，并通过隔离 Git worktree 执行写任务。
+<p align="center">
+  <a href="https://lobehub.com/icons/antigravity"><img src="lightworker/web/antigravity-icon.svg" alt="Antigravity" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/codex"><img src="lightworker/web/codex-icon.svg" alt="Codex" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/deepseek"><img src="lightworker/web/deepseek-icon.svg" alt="DeepSeek Harness" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/cursor"><img src="lightworker/web/cursor-icon.svg" alt="Grok Build" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/opencode"><img src="lightworker/web/opencode-icon.svg" alt="OpenCode" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/workbuddy"><img src="lightworker/web/workbuddy-icon.svg" alt="WorkBuddy" width="28" height="28"></a>
+  &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/zhipu"><img src="lightworker/web/zhipu-icon.svg" alt="ZCode" width="28" height="28"></a>
+</p>
+
+<p align="center"><sub>Antigravity · Codex · DeepSeek Harness · Grok Build · OpenCode · WorkBuddy · ZCode<br>图标来自 <a href="https://lobehub.com/icons">LobeHub</a>。Grok Build 使用 Cursor 标，ZCode 使用智谱标。</sub></p>
+
+LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker Runner。原生 Harness 覆盖 Antigravity、Codex、DeepSeek Harness、Grok Build、OpenCode、WorkBuddy 和 ZCode：执行端页面显示登录与 MCP 接入，同一个客户端也可以作为 Worker 跑任务。声明式 Agent Profile 还可以接入 Claude Code、Gemini、Aider、Goose 等 headless CLI。任务 DAG 存在 SQLite，写任务进入隔离 Git worktree。
 
 **v0.10.0 新增功能。** 执行端页面统一显示 Antigravity、Codex、DeepSeek Harness、Grok Build、OpenCode 和 WorkBuddy 的登录状态与 MCP 接入方式。轻量模式提供 7 个工具，用于创建协作任务、派发执行端、读取进度和处理审批。[版本说明](RELEASE_NOTES_v0.10.0.md)
 
-- **Multi Worker Harness**：`CodexWorker` / `ZCodeWorker` 专用实现 + `GenericCliWorker` 通用 CLI Profile（`claude` / `cursor` / `gemini` / `opencode` 等）；任务 `harness` 字段动态路由。
+- **原生 Harness**：执行端页面与 Worker 覆盖 Antigravity、Codex、DeepSeek Harness、Grok Build、OpenCode、WorkBuddy、ZCode。`CodexWorker` / `ZCodeWorker` 是专用实现，其余走内置 Agent Profile 或 `GenericCliWorker`。`lightworker submit --harness <name>` 选择执行端。
 - **可扩展的执行端配置。** 使用 `[agents.*]` 覆盖内置配置或注册自定义 CLI。系统默认将原工作区的只读任务派给具有只读约束的执行端，写任务进入审批和隔离 worktree。
 - **ZCode 零配置自动探测**：自动识别标准安装路径——Windows 的系统标准应用路径、`%ProgramFiles%` 及 `%LOCALAPPDATA%`，macOS 的 `/Applications/ZCode.app` 与 `~/Applications/ZCode.app`（CLI 入口为应用包内 `Contents/Resources/glm/zcode.cjs`）。
 - **安全模式对齐**：写任务严格映射至 `--mode edit`，只读任务映射至 `--mode plan`，严格拒绝破坏性 `yolo` 模式。
@@ -87,6 +105,32 @@ lightworker doctor
 
 发行包的 SHA-256 可在 [v0.10.0 校验文件](https://github.com/ncepuee/LightWorker/releases/download/v0.10.0/SHA256SUMS-v0.10.0.txt) 中核对。
 
+## 本地管理页
+
+在项目目录运行：
+
+```bash
+lightworker web
+```
+
+默认监听 8766。[打开管理页](http://127.0.0.1:8766/)。执行端卡片在 [执行端页面](http://127.0.0.1:8766/#/agents)。
+
+## 原生 Harness
+
+LightWorker 先接入你正在用的客户端，再把任务派回这些 Harness。在管理页打开 **执行端**，可以看到登录状态和 MCP 接入。轻量模式提供 7 个工具，用于创建协作任务、派发执行端和处理审批。完整模式增加规划器、任务图，以及 Codex 上的原生子代理桥。
+
+| | Harness | MCP 接入 | Worker |
+|---|---|---|---|
+| <img src="lightworker/web/antigravity-icon.svg" alt="" width="20" height="20"> | [Antigravity](https://lobehub.com/icons/antigravity) | `lightworker mcp-install --target antigravity` 写入 `~/.gemini/config/mcp_config.json` | `antigravity` |
+| <img src="lightworker/web/codex-icon.svg" alt="" width="20" height="20"> | [Codex](https://lobehub.com/icons/codex) | `lightworker mcp-install --target codex` 写入 `$CODEX_HOME/config.toml` | `CodexWorker` |
+| <img src="lightworker/web/deepseek-icon.svg" alt="" width="20" height="20"> | [DeepSeek Harness](https://lobehub.com/icons/deepseek) | `lightworker mcp-install --target dsh` 生成插件包，在「插件」页添加 | `dsh` |
+| <img src="lightworker/web/cursor-icon.svg" alt="" width="20" height="20"> | [Grok Build](https://lobehub.com/icons/cursor) | `lightworker mcp-install --target grok` 写入 `~/.grok/config.toml`（可用 `GROK_HOME` 改目录） | `grok`、`cursor` |
+| <img src="lightworker/web/opencode-icon.svg" alt="" width="20" height="20"> | [OpenCode](https://lobehub.com/icons/opencode) | `lightworker mcp-install --target opencode` 写入用户级 OpenCode 配置 | `opencode` |
+| <img src="lightworker/web/workbuddy-icon.svg" alt="" width="20" height="20"> | [WorkBuddy](https://lobehub.com/icons/workbuddy) | `lightworker mcp-install --target workbuddy` 写入 `~/.workbuddy/mcp.json` | `workbuddy` |
+| <img src="lightworker/web/zhipu-icon.svg" alt="" width="20" height="20"> | [ZCode](https://lobehub.com/icons/zhipu) | 作为 Worker 自动探测安装路径，没有单独的 MCP 安装器 | `ZCodeWorker` |
+
+下面是各客户端的接入步骤。
+
 ## 接入 Codex MCP
 
 运行 `python -m lightworker web`，进入 **执行端 → Codex 原生适配**，点击 **接入 Codex**。默认的轻量模式提供 7 个工具，用于创建协作任务、派发执行端、读取结果和处理审批。需要规划器、任务图或原生子代理桥接时，可以切换到完整模式。[打开执行端页面](http://127.0.0.1:8766/#/agents)。
@@ -134,3 +178,24 @@ python -m lightworker mcp-install --target dsh
 `--full` 切换完整工具集并重新生成插件包；`--remove` 删除生成的插件包（插件已装入 DSH profile 时会拒绝，需先在 DSH「插件」页移除）。DSH 会从 MCP 子进程环境中剔除名称含 `KEY` / `PASSWORD` / `SECRET` / `TOKEN` 的变量以及 `DSH_*`，依赖环境变量取密钥的网关请在 LightWorker 配置文件中改用其他凭据来源。
 
 DSH 同时可以作为 Worker 执行端：内置 `dsh` Agent Profile 通过 `dsh headless --json` 一次性执行任务（只读任务 → `--permission-mode read-only`，写任务 → `workspace-write`，审批固定 `never`），需要 `dsh` CLI 在 PATH 中，并让 headless profile 能取得模型凭据（`DEEPSEEK_API_KEY` 或 `.env`）。
+
+## 接入 Antigravity
+
+「执行端 → Antigravity 原生适配」把 LightWorker 写入 `~/.gemini/config/mcp_config.json`。卡片显示桌面版和 CLI 是否存在，以及 `lightworker` 条目是否已配置。
+
+```bash
+python -m lightworker mcp-install --target antigravity
+python -m lightworker mcp-config --format antigravity
+```
+
+`--full` 切换完整工具集，`--remove` 移除接入。Antigravity 桌面版使用已登录的 Google 账号。内置 `antigravity` profile 通过 Antigravity CLI 执行任务。
+
+## 接入 Grok Build
+
+「执行端 → Grok Build 原生适配」会在 `PATH` 和 `~/.grok/bin` 中查找 CLI，并把 LightWorker 写入 `~/.grok/config.toml`，表结构与 Codex 的 `[mcp_servers.lightworker]` 相同。配置不在默认目录时设置 `GROK_HOME`。卡片只报告本机登录状态，不读取凭据内容。
+
+```bash
+python -m lightworker mcp-install --target grok
+```
+
+`--full` 切换完整工具集，`--remove` 移除接入。打开新的 Grok Build 会话即可加载工具。`grok` 和 `cursor` Worker 可以运行经过审批的单轮写任务。
