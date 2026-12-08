@@ -32,6 +32,7 @@ def test_builtin_templates_cover_research_families():
         "supervisor_specialists",
         "debate_council",
         "blackboard_probes",
+        "paper_orchestra",
     } <= ids
     categories = {item.category for item in list_templates()}
     assert {"hierarchical", "parallel", "sequential", "iterative", "collaborative"} <= categories
@@ -60,6 +61,29 @@ def test_fixed_dag_expand_parallel_and_sequential():
     assert [task["id"] for task in sequential] == ["investigate", "implement", "review"]
     assert sequential[1]["dependencies"] == ["investigate"]
     assert sequential[2]["dependencies"] == ["implement"]
+
+    paper = expand_template_tasks(
+        "paper_orchestra",
+        "draft CVPR paper from experiment logs",
+        workspace="/tmp/project",
+        harness="claude",
+    )
+    assert [task["id"] for task in paper] == [
+        "outline",
+        "literature_review",
+        "plotting_visuals",
+        "section_writing",
+        "content_refinement",
+    ]
+    by_id = {task["id"]: task for task in paper}
+    assert by_id["outline"]["dependencies"] == []
+    assert by_id["literature_review"]["dependencies"] == ["outline"]
+    assert by_id["plotting_visuals"]["dependencies"] == ["outline"]
+    assert set(by_id["section_writing"]["dependencies"]) == {"literature_review", "plotting_visuals"}
+    assert by_id["content_refinement"]["dependencies"] == ["section_writing"]
+    assert by_id["plotting_visuals"]["kind"] == "execute"
+    assert by_id["section_writing"]["kind"] == "execute"
+    assert by_id["content_refinement"]["kind"] == "review"
 
 
 def test_guided_plan_metadata_and_prompt_brief():

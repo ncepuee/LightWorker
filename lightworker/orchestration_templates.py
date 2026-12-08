@@ -347,6 +347,98 @@ def _blackboard_probes(objective: str, options: dict[str, Any]) -> list[dict[str
     ]
 
 
+def _paper_orchestra(objective: str, options: dict[str, Any]) -> list[dict[str, Any]]:
+    """Google Cloud AI Research PaperOrchestra diamond pipeline.
+
+    Outline -> parallel (Literature Review + Plotting/Visuals) -> Section Writing -> Content Refinement.
+    """
+    harness = options.get("harness")
+    return [
+        _task(
+            "outline",
+            "explore",
+            (
+                f"OutlineAgent: analyze raw research materials, ideas, experimental logs, and target template/guidelines "
+                f"for '{objective}'. Produce a structured section-by-section paper outline with planned figures, tables, "
+                f"and key claims."
+            ),
+            profile="deep_worker",
+            harness=harness,
+            reasoning_effort="high",
+            success=[
+                "Produce a section-by-section outline grounded in existing materials and venue constraints",
+                "Specify planned figures/tables and claims each section must support",
+            ],
+        ),
+        _task(
+            "literature_review",
+            "explore",
+            (
+                f"HybridLiteratureAgent: guided by outline, synthesize related literature for '{objective}'. "
+                f"Organize themes, prioritize key papers, and prepare BibTeX references plus a citation map without "
+                f"fabricating citations."
+            ),
+            dependencies=["outline"],
+            profile="fast_worker",
+            harness=harness,
+            reasoning_effort="medium",
+            success=[
+                "Produce thematic literature synthesis aligned with the outline",
+                "Provide verifiable citation mapping and BibTeX entries without fabricated references",
+            ],
+        ),
+        _task(
+            "plotting_visuals",
+            "execute",
+            (
+                f"PlottingAgent: guided by outline and experimental logs for '{objective}', write reproducible plotting "
+                f"scripts / figure assets and concise figure captions matching the paper's claims."
+            ),
+            dependencies=["outline"],
+            profile="executor",
+            harness=harness,
+            reasoning_effort="high",
+            success=[
+                "Generate reproducible plots or diagram assets backed by the experimental logs",
+                "Provide clean figure metadata and captions ready for manuscript integration",
+            ],
+        ),
+        _task(
+            "section_writing",
+            "execute",
+            (
+                f"SectionWritingAgent: draft the manuscript sections (LaTeX/Markdown per workspace template) for "
+                f"'{objective}', weaving together the outline, verified literature citations, and generated figures."
+            ),
+            dependencies=["literature_review", "plotting_visuals"],
+            profile="executor",
+            harness=harness,
+            reasoning_effort="max",
+            success=[
+                "Draft cohesive manuscript sections adhering to the outline and template conventions",
+                "Accurately cite literature_review sources and reference plotting_visuals figures",
+            ],
+        ),
+        _task(
+            "content_refinement",
+            "review",
+            (
+                f"ContentRefinementAgent: critically review the drafted manuscript for '{objective}' — verify claims "
+                f"against experimental logs, check citation faithfulness, formatting/venue compliance, and report "
+                f"concrete refinement items."
+            ),
+            dependencies=["section_writing"],
+            profile="reviewer",
+            harness=harness,
+            reasoning_effort="high",
+            success=[
+                "Audit numerical claims against raw logs and check citation/figure consistency",
+                "Deliver prioritized polish and compliance findings before final compilation",
+            ],
+        ),
+    ]
+
+
 BUILTIN_TEMPLATES: dict[str, OrchestrationTemplate] = {
     "magentic_planner": OrchestrationTemplate(
         id="magentic_planner",
@@ -484,6 +576,28 @@ BUILTIN_TEMPLATES: dict[str, OrchestrationTemplate] = {
         avoid_when="Agents must tightly coordinate mid-step rather than post-and-merge.",
         default_mode="auto_readonly",
         build_tasks=_blackboard_probes,
+    ),
+    "paper_orchestra": OrchestrationTemplate(
+        id="paper_orchestra",
+        name="PaperOrchestra (Research Writing DAG)",
+        category="collaborative",
+        description=(
+            "Diamond multi-agent research writing pipeline: outline → parallel literature review & "
+            "figure plotting → section writing → content refinement review."
+        ),
+        sources=(
+            "PaperOrchestra: A Multi-Agent Framework for Automated AI Research Paper Writing "
+            "(Google Cloud AI Research, arXiv:2604.05018)",
+            "https://github.com/google-research/paper-orchestra",
+        ),
+        mode="fixed_dag",
+        when_to_use=(
+            "Transforming raw research ideas, experimental logs, and LaTeX/Markdown templates into "
+            "a structured manuscript or long-form technical report with figures and citations."
+        ),
+        avoid_when="Quick single-file code edits or short summaries where a 5-stage pipeline is overkill.",
+        default_mode="auto_readonly",
+        build_tasks=_paper_orchestra,
     ),
     "mass_guided": OrchestrationTemplate(
         id="mass_guided",
