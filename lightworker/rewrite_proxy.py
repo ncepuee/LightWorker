@@ -19,6 +19,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from .gateway_http import open_gateway_request
+
 
 def _rewrite_text_format(body: dict[str, Any]) -> dict[str, Any]:
     """Drop ``text.format`` when a gateway rejects json_schema.
@@ -79,7 +81,7 @@ def make_proxy_handler(upstream_base: str, api_key: str | None):
             if api_key and not self.headers.get("Authorization"):
                 request.add_header("Authorization", f"Bearer {api_key}")
             try:
-                with urllib.request.urlopen(request, timeout=900) as upstream_response:
+                with open_gateway_request(request, timeout=900) as upstream_response:
                     payload = upstream_response.read()
                     self.send_response(upstream_response.status)
                     for name, value in upstream_response.headers.items():

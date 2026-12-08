@@ -37,7 +37,7 @@ def validate_task(spec: TaskSpec, cfg: Config) -> TaskSpec:
     missing_capabilities = sorted(set(spec.required_capabilities) - set(spec.route_capabilities))
     if missing_capabilities:
         raise PolicyError(f"Selected gateway is missing required capabilities: {missing_capabilities}")
-    if spec.model not in cfg.allowed_models:
+    if spec.model not in cfg.effective_allowed_models():
         # Gateway-less native CLIs use a synthetic ``{harness}-managed`` marker
         # instead of a catalog model; accept that exact marker without forcing
         # every future agent into the static allowlist.

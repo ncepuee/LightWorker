@@ -345,7 +345,7 @@ def test_schema_invalid_readonly_task_can_escalate_only_within_budget(tmp_path: 
     escalated = service.escalate(created["task_id"])
     task = service.task(escalated["task_id"])
     assert (task["profile"], task["model"], task["reasoning_effort"], task["parent_id"]) == (
-        "deep_worker", "gpt-5.6-luna", "max", created["task_id"]
+        "deep_worker", "gpt-6.2-astra", "max", created["task_id"]
     )
     assert task["budget"]["escalations_used"] == 1
     with pytest.raises(PolicyError, match="escalation budget exhausted"):

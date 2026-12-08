@@ -36,7 +36,7 @@ class TaskSpec:
     workspace: str
     kind: str = "explore"
     harness: str = "codex"
-    model: str = "gpt-5.6-terra"
+    model: str = "gpt-6.1-terra"
     profile: str | None = None
     requested_model: str | None = None
     requested_gateway: str | None = None

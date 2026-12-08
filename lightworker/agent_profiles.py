@@ -8,11 +8,24 @@ sandbox modes, and parse output. Users can override or add profiles under
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 
 SPECIALIZED_HARNESSES = frozenset({"codex", "zcode"})
+
+
+def is_antigravity_agentapi(argv: Sequence[str]) -> bool:
+    if not argv:
+        return False
+    executable = Path(argv[0])
+    return (
+        executable.name.lower().startswith("agentapi")
+        or executable.stem.lower() == "language_server"
+        or (len(argv) > 1 and argv[1] == "agentapi")
+    )
 
 
 @dataclass(slots=True)
@@ -45,14 +58,30 @@ class AgentProfile:
     # Extra executable names tried when ``command`` is missing from PATH.
     command_fallbacks: tuple[str, ...] = ()
 
-    def readonly_enforced(self) -> bool:
-        """Whether CLI flags (not just the prompt) restrict read-only tasks."""
-        return bool(self.readonly_args)
+    def readonly_enforced(self, argv: Sequence[str] | None = None) -> bool:
+        """Whether the selected launcher enforces the original workspace boundary."""
+        if not self.readonly_args or self.name in {"grok", "cursor"}:
+            # Grok Build's plan mode is advisory on both aliases.
+            return False
+        if self.name == "antigravity":
+            if argv is None:
+                from .config import resolve_executable
 
-    def supports_readonly(self) -> bool:
-        return self.readonly_enforced() or self.allow_unenforced_readonly
+                for command in (self.command, *self.command_fallbacks):
+                    executable = resolve_executable(command)
+                    if executable:
+                        argv = (executable, *self.common_args)
+                        break
+            # Only the standalone CLI receives the configured mode flags.
+            # If it is missing, the desktop bridge is the only fallback.
+            return bool(argv) and not is_antigravity_agentapi(argv)
+        return True
+
+    def supports_readonly(self, argv: Sequence[str] | None = None) -> bool:
+        return self.allow_unenforced_readonly is True or self.readonly_enforced(argv)
 
     def to_public_dict(self, *, available: bool | None = None) -> dict[str, Any]:
+        enforced = self.readonly_enforced()
         payload: dict[str, Any] = {
             "name": self.name,
             "command": self.command,
@@ -62,8 +91,8 @@ class AgentProfile:
             "gatewayless": self.gatewayless,
             "enabled": self.enabled,
             "allow_auto_permissions": self.allow_auto_permissions,
-            "readonly_supported": self.supports_readonly(),
-            "readonly_enforced": self.readonly_enforced(),
+            "readonly_supported": enforced or self.allow_unenforced_readonly is True,
+            "readonly_enforced": enforced,
             "specialized": False,
         }
         if available is not None:
@@ -95,20 +124,20 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
     ),
     "cursor": _profile(
         name="cursor",
-        command="agent",
-        # ``cursor`` is the editor launcher, not the agent CLI.
-        command_fallbacks=("cursor-agent",),
-        description="Cursor Agent CLI",
+        command="grok",
+        # Grok Build ships as ``grok`` and ``agent``. ``cursor`` is only the editor.
+        command_fallbacks=("agent",),
+        description="Cursor (Grok Build)",
         prompt_mode="flag",
         prompt_flag="-p",
-        common_args=("--output-format", "text"),
-        # Print mode can edit workspace files; Ask mode is the read-only path.
-        readonly_args=("--mode", "ask"),
-        write_args=(),
-        auto_permission_args=("--force",),
+        common_args=("--output-format", "json"),
+        readonly_args=("--permission-mode", "plan"),
+        write_args=("--permission-mode", "acceptEdits"),
+        auto_permission_args=("--always-approve",),
+        cwd_flag="--cwd",
         model_flag="--model",
-        output_format="text",
-        env_prefixes=("CURSOR_",),
+        output_format="json_document",
+        env_prefixes=("GROK_", "XAI_", "CURSOR_"),
     ),
     "gemini": _profile(
         name="gemini",
@@ -116,8 +145,6 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         description="Google Gemini CLI",
         prompt_mode="flag",
         prompt_flag="-p",
-        readonly_args=(),
-        write_args=(),
         auto_permission_args=("--yolo",),
         model_flag="--model",
         output_format="text",
@@ -135,6 +162,21 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         model_flag="--model",
         output_format="text",
         env_prefixes=("OPENCODE_",),
+    ),
+    "workbuddy": _profile(
+        name="workbuddy",
+        command="workbuddy",
+        command_fallbacks=("codebuddy", "cbc"),
+        description="WorkBuddy Code / CodeBuddy headless CLI",
+        prompt_mode="flag",
+        prompt_flag="-p",
+        common_args=("--output-format", "json"),
+        readonly_args=("--permission-mode", "plan"),
+        write_args=("--permission-mode", "acceptEdits"),
+        auto_permission_args=("--dangerously-skip-permissions",),
+        model_flag="--model",
+        output_format="json_document",
+        env_prefixes=("WORKBUDDY_", "CODEBUDDY_"),
     ),
     "aider": _profile(
         name="aider",
@@ -212,9 +254,10 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         name="antigravity",
         command="agy",
         command_fallbacks=("antigravity",),
-        description="Google Antigravity CLI",
+        description="Google Antigravity (agy CLI / native agentapi)",
         prompt_mode="flag",
         prompt_flag="-p",
+        model_flag="--model",
         output_format="text",
         env_prefixes=("ANTIGRAVITY_", "AGY_"),
     ),
@@ -257,13 +300,36 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
         gatewayless=True,
         env_prefixes=("OPENAI_", "CODEX_"),
     ),
+    "dsh": _profile(
+        name="dsh",
+        command="dsh",
+        description="DeepSeek Harness one-shot CLI",
+        # ``dsh headless`` reads the task from stdin when "-" is passed.
+        prompt_mode="stdin",
+        common_args=("headless", "--json"),
+        # Headless sessions have no human approval channel, so approvals must be
+        # "never"; each permission preset is enforced by the CLI itself.
+        readonly_args=("--permission-mode", "read-only", "--approval-policy", "never"),
+        write_args=("--permission-mode", "workspace-write", "--approval-policy", "never"),
+        output_format="json_ndjson",
+        gatewayless=True,
+        env_prefixes=("DEEPSEEK_", "DSH_"),
+    ),
     "grok": _profile(
         name="grok",
         command="grok",
-        description="xAI Grok CLI",
-        prompt_mode="positional",
-        output_format="text",
-        env_prefixes=("XAI_", "GROK_"),
+        command_fallbacks=("agent",),
+        description="Grok Build CLI",
+        prompt_mode="flag",
+        prompt_flag="-p",
+        common_args=("--output-format", "json"),
+        readonly_args=("--permission-mode", "plan"),
+        write_args=("--permission-mode", "acceptEdits"),
+        auto_permission_args=("--always-approve",),
+        cwd_flag="--cwd",
+        model_flag="--model",
+        output_format="json_document",
+        env_prefixes=("GROK_", "XAI_"),
     ),
     "continue": _profile(
         name="continue",
@@ -411,9 +477,8 @@ def is_gatewayless_harness(
 
 def readonly_unsupported_message(profile: AgentProfile) -> str:
     return (
-        f"Harness {profile.name!r} has no read-only flags (readonly_args), so "
-        "explore/review/plan tasks could modify the original workspace. Use it "
-        "for execute tasks (isolated worktree), configure readonly_args, or set "
+        f"Harness {profile.name!r} cannot enforce read-only flags on this route. "
+        "Use an approved execute task in an isolated worktree, or set "
         f"[agents.{profile.name}] allow_unenforced_readonly = true to accept a "
         "prompt-only restriction"
     )

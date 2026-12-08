@@ -14,10 +14,10 @@ def test_builtin_worker_profiles_resolve_expected_roles(tmp_path: Path) -> None:
     deep = cfg.resolve_profile("deep_worker", kind="execute")
     reviewer = cfg.resolve_profile("reviewer", kind="review")
 
-    assert (planner.model, planner.reasoning_effort) == ("gpt-5.6-sol", "high")
+    assert (planner.model, planner.reasoning_effort) == ("gpt-6.2-sol", "high")
     assert (fast.model, fast.reasoning_effort) == ("deepseek/deepseek-v4-flash", "low")
-    assert (deep.model, deep.reasoning_effort) == ("gpt-5.6-luna", "max")
-    assert (reviewer.model, reviewer.reasoning_effort) == ("gpt-5.6-terra", "high")
+    assert (deep.model, deep.reasoning_effort) == ("gpt-6.2-astra", "max")
+    assert (reviewer.model, reviewer.reasoning_effort) == ("gpt-6.1-terra", "high")
 
 
 def test_resolve_profile_retains_legacy_no_profile_model_routing(tmp_path: Path) -> None:
@@ -103,4 +103,4 @@ allowed_models = ["gpt-5.6-sol"]
     cfg = load_config(home=tmp_path / "state", config_path=config_path)
 
     assert cfg.allowed_models == ("gpt-5.6-sol",)
-    assert cfg.worker_profiles["deep_worker"].model == "gpt-5.6-luna"
+    assert cfg.worker_profiles["deep_worker"].model == "gpt-6.2-astra"

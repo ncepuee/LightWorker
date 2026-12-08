@@ -11,7 +11,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
-from urllib.request import urlopen, Request
+from urllib.request import Request
 
 from .agent_profiles import (
     AgentProfile,
@@ -21,15 +21,16 @@ from .agent_profiles import (
     merge_agent_profiles,
 )
 from .cache import CACHE_WINDOW_MAX_SECONDS
+from .gateway_http import open_gateway_request
 
 
 DEFAULT_MODELS = {
-    "planner": "gpt-5.6-sol",
+    "planner": "gpt-6.2-sol",
     "explore": "deepseek/deepseek-v4-flash",
-    "execute": "gpt-5.6-luna",
-    "review": "gpt-5.6-sol",
+    "execute": "gpt-6.2-astra",
+    "review": "gpt-6.2-sol",
     "fast": "deepseek/deepseek-v4-flash",
-    "reasoning": "gpt-5.6-sol",
+    "reasoning": "gpt-6.2-sol",
 }
 
 WORKBUDDY_MODEL_IDS = (
@@ -59,12 +60,54 @@ ZCODE_MANAGED_MODEL = "zcode-managed"
 # Generic gateway-less CLIs use ``{harness}-managed`` via managed_model_marker().
 
 DEFAULT_ALLOWED_MODELS = (
+    # OpenAI GPT-6 family (current defaults)
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
+    "gpt-6.1-terra",
+    "gpt-6.1-sol",
+    "gpt-6-astra",
+    "gpt-6-sol",
+    "gpt-6-luna",
+    # Google Antigravity (Gemini 4 & Claude 5.5)
+    "google-antigravity/gemini-4-hydrogen",
+    "google-antigravity/gemini-4-argon",
+    "google-antigravity/gemini-4-carbon",
+    "google-antigravity/gemini-4-neon",
+    "google-antigravity/gemini-3.8-flash",
+    "google-antigravity/claude-opus-5-5",
+    "google-antigravity/claude-sonnet-5-5",
+    # GitHub Copilot
+    "github-copilot/claude-sonnet-5.5",
+    "github-copilot/claude-haiku-5.5",
+    "github-copilot/gemini-4-hydrogen",
+    "github-copilot/gemini-3.8-flash",
+    "github-copilot/gpt-6.1-terra",
+    "github-copilot/gpt-6-luna",
+    "github-copilot/grok-4.7",
+    "github-copilot/kimi-k3",
+    "github-copilot/mai-code-2",
+    # DeepSeek / Kimi / xAI / Z.AI / Qwen / Combos
+    "deepseek/deepseek-v4-flash",
+    "deepseek/deepseek-v4-pro",
+    "deepseek/deepseek-flash",
+    "kimi/k3.1-pro",
+    "kimi/k3.1-pro-highspeed",
+    "kimi/kimi-for-coding-highspeed",
+    "xai/grok-4.7",
+    "xai/grok-4.6",
+    "zai/glm-5.4",
+    "zai/glm-5.3",
+    "zai/glm-5.3-flash",
+    "qwen-cloud/qwen4-max",
+    "qwen-cloud/deepseek-v4.1-flash",
+    "combo/fallback-think",
+    "combo/fallback-free",
+    "combo/google",
+    # Legacy GPT-5.x & previous generation models (kept for backward compatibility)
     "gpt-5.5",
     "gpt-5.6-luna",
     "gpt-5.6-sol",
     "gpt-5.6-terra",
-    "deepseek/deepseek-v4-flash",
-    "deepseek/deepseek-v4-pro",
     "google-antigravity/gemini-3.6-flash",
     "google-antigravity/claude-sonnet-4-6",
     "google-antigravity/claude-opus-4-6-thinking",
@@ -90,6 +133,12 @@ _PROFILE_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 _CAPABILITY_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 
+def require_boolean(value: object, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean (true/false)")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class GatewayConfig:
     name: str
@@ -100,6 +149,10 @@ class GatewayConfig:
     enabled: bool = True
     capabilities: tuple[str, ...] = ()
     supports_output_schema: bool = True
+
+    def __post_init__(self) -> None:
+        require_boolean(self.enabled, f"gateways.{self.name}.enabled")
+        require_boolean(self.supports_output_schema, f"gateways.{self.name}.supports_output_schema")
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,7 +205,7 @@ DEFAULT_WORKER_PROFILES = {
     "planner": WorkerProfile(
         name="planner",
         description="Break down ambiguous goals and make bounded routing decisions.",
-        model="gpt-5.6-sol",
+        model="gpt-6.2-sol",
         reasoning_effort="high",
         allowed_kinds=("plan",),
     ),
@@ -166,21 +219,21 @@ DEFAULT_WORKER_PROFILES = {
     "executor": WorkerProfile(
         name="executor",
         description="Write, modify, and refactor code to implement already-decided steps in an isolated worktree.",
-        model="gpt-5.6-luna",
+        model="gpt-6.2-astra",
         reasoning_effort="max",
         allowed_kinds=("execute",),
     ),
     "deep_worker": WorkerProfile(
         name="deep_worker",
         description="Handle bounded implementation or investigation that benefits from deeper reasoning.",
-        model="gpt-5.6-luna",
+        model="gpt-6.2-astra",
         reasoning_effort="max",
         allowed_kinds=("explore", "execute", "review"),
     ),
     "reviewer": WorkerProfile(
         name="reviewer",
         description="Independently inspect evidence, tests, and implementation risks.",
-        model="gpt-5.6-terra",
+        model="gpt-6.1-terra",
         reasoning_effort="high",
         allowed_kinds=("review",),
     ),
@@ -263,6 +316,112 @@ def find_default_zcode_cli_path() -> str | None:
     return None
 
 
+def find_default_antigravity_app_path() -> str | None:
+    """Detect standard Google Antigravity Desktop installation paths."""
+    if sys.platform == "win32":
+        local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        candidates = [
+            local / "Programs" / "Antigravity" / "Antigravity.exe",
+            local / "Programs" / "Google Antigravity" / "Antigravity.exe",
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Antigravity" / "Antigravity.exe",
+        ]
+    elif sys.platform == "darwin":
+        candidates = [
+            Path("/Applications/Antigravity.app"),
+            Path.home() / "Applications" / "Antigravity.app",
+        ]
+    else:
+        candidates = [
+            Path("/usr/bin/antigravity"),
+            Path.home() / ".local" / "bin" / "antigravity",
+        ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
+def find_default_antigravity_cli_path() -> tuple[str | None, str]:
+    """Resolve the best available Antigravity CLI entrypoint.
+
+    Returns ``(path, kind)`` where ``kind`` is one of:
+    - ``"agy"``: standalone ``agy`` / ``antigravity`` CLI on PATH
+    - ``"agentapi"``: native Antigravity Desktop ``agentapi`` bridge
+    - ``"language_server"``: native ``language_server`` binary invoked as ``agentapi``
+    - ``"none"``: not installed
+    """
+    for name in ("agy", "antigravity"):
+        resolved = resolve_executable(name)
+        if resolved:
+            return resolved, "agy"
+    home = Path.home()
+    if sys.platform == "win32":
+        agentapi_candidates = [
+            home / ".gemini" / "antigravity" / "bin" / "agentapi.bat",
+            home / ".gemini" / "antigravity" / "bin" / "agentapi.cmd",
+            home / ".gemini" / "antigravity" / "bin" / "agentapi.exe",
+        ]
+        local = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
+        ls_candidates = [
+            local / "Programs" / "Antigravity" / "resources" / "bin" / "language_server.exe",
+            local / "Programs" / "Google Antigravity" / "resources" / "bin" / "language_server.exe",
+        ]
+    else:
+        agentapi_candidates = [
+            home / ".gemini" / "antigravity" / "bin" / "agentapi",
+        ]
+        ls_candidates = [
+            Path("/Applications/Antigravity.app/Contents/Resources/bin/language_server"),
+            home / "Applications" / "Antigravity.app/Contents/Resources/bin/language_server",
+        ]
+    for candidate in agentapi_candidates:
+        if candidate.is_file():
+            return str(candidate), "agentapi"
+    for candidate in ls_candidates:
+        if candidate.is_file():
+            return str(candidate), "language_server"
+    return None, "none"
+
+
+def antigravity_mcp_config_path() -> Path:
+    """Global Antigravity MCP configuration path (``~/.gemini/config/mcp_config.json``)."""
+    return Path.home() / ".gemini" / "config" / "mcp_config.json"
+
+
+def _is_loopback_url(url: str) -> bool:
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
+def _fetch_models_endpoint(base_url: str, *, api_key: str | None = None, timeout: float = 2.0) -> list[str]:
+    """Query an OpenAI-compatible ``/models`` endpoint, bypassing proxies for loopback."""
+    models_url = base_url.rstrip("/") + "/models"
+    headers = {"Accept": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    request = Request(models_url, headers=headers)
+    try:
+        with open_gateway_request(request, timeout=timeout, bypass_proxy=_is_loopback_url(models_url)) as resp:
+            payload = json.loads(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        return []
+    items = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        items = payload.get("models") if isinstance(payload, dict) else None
+    slugs: list[str] = []
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            slug = item.get("id") or item.get("slug") or item.get("name")
+            if isinstance(slug, str) and slug.strip():
+                slugs.append(slug.strip())
+    return sorted(set(slugs))
+
+
 def normalize_capabilities(values: object) -> tuple[str, ...]:
     if values is None:
         return ()
@@ -296,6 +455,7 @@ class Config:
     cache_config_scope: str = "lightworker.cache.default.v1"
     cache_tool_contract: str = "codex.exec.v1"
     allow_dirty_worktree_source: bool = False
+    allow_coordinator_gate_approve: bool = False
     retain_redacted_raw_results: bool = False
     worker_env_allowlist: tuple[str, ...] = ()
     worker_harness: str = "codex"
@@ -305,6 +465,7 @@ class Config:
         default_factory=lambda: merge_agent_profiles()
     )
     codex_command: str = "codex"
+    dsh_command: str = "dsh"
     codex_ignore_user_config: bool = False
     codex_sandbox_network_access: bool = False
     codex_base_url: str | None = None
@@ -317,6 +478,9 @@ class Config:
         default_factory=lambda: dict(DEFAULT_WORKER_PROFILES)
     )
     allowed_models: tuple[str, ...] = DEFAULT_ALLOWED_MODELS
+    synced_models: tuple[str, ...] = ()
+    synced_models_updated_at: str | None = None
+    synced_models_sources: tuple[str, ...] = ()
     _catalog_cache: dict[str, tuple[int, int, dict[str, object]]] = field(
         default_factory=dict, repr=False
     )
@@ -325,6 +489,10 @@ class Config:
     )
     live_catalog_ttl_seconds: float = 60.0
     live_catalog_timeout_seconds: float = 5.0
+    explicit_config_path: Path | None = None
+
+    def __post_init__(self) -> None:
+        _validate_runner_booleans(self)
 
     @property
     def db_path(self) -> Path:
@@ -345,6 +513,150 @@ class Config:
     @property
     def config_path(self) -> Path:
         return self.home / "config.toml"
+
+    @property
+    def synced_models_path(self) -> Path:
+        return self.home / "synced_models.json"
+
+    def effective_allowed_models(self) -> tuple[str, ...]:
+        """Union of configured allowlist models and synced live gateway models."""
+        if not self.synced_models:
+            return self.allowed_models
+        return tuple(dict.fromkeys((*self.allowed_models, *self.synced_models)))
+
+    def load_synced_models(self) -> tuple[str, ...]:
+        """Load persisted synced live models from ``<home>/synced_models.json`` if present."""
+        path = self.synced_models_path
+        if not path.is_file():
+            self.synced_models = ()
+            self.synced_models_updated_at = None
+            self.synced_models_sources = ()
+            return ()
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return self.synced_models
+        models = payload.get("models") if isinstance(payload, dict) else None
+        if isinstance(models, list):
+            cleaned = tuple(dict.fromkeys(str(m).strip() for m in models if isinstance(m, str) and m.strip()))
+            self.synced_models = cleaned
+            updated = payload.get("updated_at")
+            self.synced_models_updated_at = str(updated) if isinstance(updated, str) else None
+            sources = payload.get("sources")
+            if isinstance(sources, list):
+                self.synced_models_sources = tuple(str(s) for s in sources if isinstance(s, str) and s)
+        return self.synced_models
+
+    def discover_live_models(self, *, timeout: float = 1.5, include_local_defaults: bool = True) -> dict[str, object]:
+        """Discover live model slugs from configured gateways and local OpenCodex/Codex catalogs."""
+        discovered: list[str] = []
+        sources: list[dict[str, object]] = []
+        seen_urls: set[str] = set()
+
+        def probe_url(label: str, base_url: str, api_key: str | None = None) -> None:
+            norm = base_url.rstrip("/")
+            if norm in seen_urls:
+                return
+            seen_urls.add(norm)
+            slugs = _fetch_models_endpoint(norm, api_key=api_key, timeout=timeout)
+            sources.append({
+                "name": label,
+                "kind": "live_endpoint",
+                "url": norm + "/models",
+                "reachable": bool(slugs),
+                "count": len(slugs),
+            })
+            discovered.extend(slugs)
+
+        for name, gateway in self.gateways.items():
+            if not gateway.enabled:
+                continue
+            if gateway.base_url:
+                api_key = os.environ.get(gateway.api_key_env) if gateway.api_key_env else None
+                probe_url(name, gateway.base_url, api_key=api_key)
+            if gateway.model_catalog:
+                cat_slugs = _read_catalog_file_slugs(Path(gateway.model_catalog).expanduser())
+                if cat_slugs:
+                    sources.append({
+                        "name": f"{name}:catalog",
+                        "kind": "catalog_file",
+                        "path": str(Path(gateway.model_catalog).expanduser()),
+                        "reachable": True,
+                        "count": len(cat_slugs),
+                    })
+                    discovered.extend(cat_slugs)
+
+        if self.codex_base_url:
+            probe_url("codex_base_url", self.codex_base_url)
+
+        if include_local_defaults and not self.codex_ignore_user_config:
+            # Probe local OpenCodex proxy (127.0.0.1:10100) if running.
+            if "http://127.0.0.1:10100/v1" not in seen_urls:
+                probe_url("opencodex", "http://127.0.0.1:10100/v1")
+            # Fallback to local ~/.codex/opencodex-catalog.json if present and live endpoint had none.
+            local_catalog = Path.home() / ".codex" / "opencodex-catalog.json"
+            if local_catalog.is_file() and not discovered:
+                cat_slugs = _read_catalog_file_slugs(local_catalog)
+                if cat_slugs:
+                    sources.append({
+                        "name": "codex:opencodex-catalog",
+                        "kind": "catalog_file",
+                        "path": str(local_catalog),
+                        "reachable": True,
+                        "count": len(cat_slugs),
+                    })
+                    discovered.extend(cat_slugs)
+
+        unique_models = sorted(set(discovered))
+        return {
+            "models": unique_models,
+            "count": len(unique_models),
+            "sources": sources,
+        }
+
+    def sync_live_models(self, *, timeout: float = 2.0, include_local_defaults: bool = True) -> dict[str, object]:
+        """Discover live gateway models and persist them into ``<home>/synced_models.json``."""
+        from datetime import datetime, timezone
+
+        found = self.discover_live_models(timeout=timeout, include_local_defaults=include_local_defaults)
+        models = list(found["models"])  # type: ignore[arg-type]
+        sources = [s["name"] for s in found["sources"] if isinstance(s, dict) and s.get("reachable")]  # type: ignore[union-attr]
+        updated_at = datetime.now(timezone.utc).isoformat()
+        self.ensure_dirs()
+        payload = {
+            "updated_at": updated_at,
+            "sources": sources,
+            "models": models,
+        }
+        self.synced_models_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        self.synced_models = tuple(models)
+        self.synced_models_updated_at = updated_at
+        self.synced_models_sources = tuple(sources)
+        return {
+            "synced_count": len(models),
+            "added_count": len(set(models) - set(self.allowed_models)),
+            "effective_count": len(self.effective_allowed_models()),
+            "updated_at": updated_at,
+            "sources": found["sources"],
+            "models": models,
+        }
+
+    def clear_synced_models(self) -> dict[str, object]:
+        """Remove persisted synced models and revert to configured allowlist only."""
+        self.synced_models = ()
+        self.synced_models_updated_at = None
+        self.synced_models_sources = ()
+        try:
+            self.synced_models_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return {
+            "synced_count": 0,
+            "effective_count": len(self.effective_allowed_models()),
+        }
 
     @property
     def package_root(self) -> Path:
@@ -450,22 +762,13 @@ class Config:
         now = time.monotonic()
         if cached and now - cached[0] < self.live_catalog_ttl_seconds:
             return set(cached[1].get("slugs", ()))
-        models_url = gateway.base_url.rstrip("/") + "/models"
-        try:
-            request = Request(models_url, headers={"Accept": "application/json"})
-            with urlopen(request, timeout=self.live_catalog_timeout_seconds) as resp:
-                payload = json.loads(resp.read().decode("utf-8", "replace"))
-        except Exception:
-            return None
-        items = payload.get("data") if isinstance(payload, dict) else None
-        slugs: set[str] = set()
-        if isinstance(items, list):
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                slug = item.get("id") or item.get("slug") or item.get("name")
-                if isinstance(slug, str) and slug:
-                    slugs.add(slug)
+        api_key = os.environ.get(gateway.api_key_env) if gateway.api_key_env else None
+        slug_list = _fetch_models_endpoint(
+            gateway.base_url,
+            api_key=api_key,
+            timeout=self.live_catalog_timeout_seconds,
+        )
+        slugs = set(slug_list)
         if not slugs:
             return None
         self._live_catalog_cache[cache_key] = (now, {"slugs": slugs})
@@ -656,7 +959,9 @@ class Config:
 
 def load_config(home: str | Path | None = None, config_path: str | Path | None = None) -> Config:
     cfg = Config(home=Path(home).expanduser().resolve() if home else default_home())
-    path = Path(config_path).expanduser().resolve() if config_path else cfg.config_path
+    if config_path:
+        cfg.explicit_config_path = Path(config_path).expanduser().resolve()
+    path = cfg.explicit_config_path or cfg.config_path
     if path.exists():
         data = tomllib.loads(path.read_text(encoding="utf-8"))
         runner = data.get("runner", {})
@@ -679,8 +984,10 @@ def load_config(home: str | Path | None = None, config_path: str | Path | None =
             "cache_config_scope",
             "cache_tool_contract",
             "allow_dirty_worktree_source",
+            "allow_coordinator_gate_approve",
             "retain_redacted_raw_results",
             "codex_command",
+            "dsh_command",
             "codex_ignore_user_config",
             "codex_sandbox_network_access",
             "codex_base_url",
@@ -692,6 +999,7 @@ def load_config(home: str | Path | None = None, config_path: str | Path | None =
         ):
             if key in runner:
                 setattr(cfg, key, runner[key])
+        _validate_runner_booleans(cfg)
         if "agents" in data:
             cfg.agent_profiles = merge_agent_profiles(data.get("agents"))
         else:
@@ -719,11 +1027,9 @@ def load_config(home: str | Path | None = None, config_path: str | Path | None =
                 response_mode=response_mode,
                 model_catalog=str(value["model_catalog"]) if value.get("model_catalog") else None,
                 api_key_env=str(value["api_key_env"]) if value.get("api_key_env") else None,
-                enabled=bool(value.get("enabled", True)),
+                enabled=value.get("enabled", True),
                 capabilities=normalize_capabilities(value.get("capabilities", ())),
-                supports_output_schema=bool(
-                    value.get("supports_output_schema", response_mode != "translated")
-                ),
+                supports_output_schema=value.get("supports_output_schema", response_mode != "translated"),
             )
         for model, value in data.get("model_routes", {}).items():
             cfg.model_routes[str(model)] = ModelRoute(
@@ -759,7 +1065,26 @@ def load_config(home: str | Path | None = None, config_path: str | Path | None =
     _validate_cache_lab(cfg)
     _validate_worker_environment(cfg)
     cfg.ensure_dirs()
+    cfg.load_synced_models()
     return cfg
+
+
+def _read_catalog_file_slugs(path: Path) -> list[str]:
+    if not path.is_file():
+        return []
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    models = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(models, list):
+        return []
+    slugs = [
+        str(item.get("slug") or item.get("id") or "").strip()
+        for item in models
+        if isinstance(item, dict)
+    ]
+    return sorted({s for s in slugs if s})
 
 
 def _validate_gateways(cfg: Config) -> None:
@@ -802,9 +1127,15 @@ def _validate_worker_profiles(cfg: Config) -> None:
             cfg.gateway_config(profile.gateway)
 
 
+def _validate_runner_booleans(cfg: Config) -> None:
+    for name in (
+        "allow_coordinator_gate_approve", "allow_dirty_worktree_source", "retain_redacted_raw_results",
+        "codex_ignore_user_config", "codex_sandbox_network_access", "cache_affinity_enabled",
+    ):
+        require_boolean(getattr(cfg, name), f"runner.{name}")
+
+
 def _validate_cache_lab(cfg: Config) -> None:
-    if not isinstance(cfg.cache_affinity_enabled, bool):
-        raise ValueError("cache_affinity_enabled must be a boolean")
     if not isinstance(cfg.cache_affinity_window_seconds, int) or cfg.cache_affinity_window_seconds < 0:
         raise ValueError("cache_affinity_window_seconds must be a non-negative integer")
     if (
@@ -960,6 +1291,7 @@ cache_min_warm_samples = {cfg.cache_min_warm_samples}
 cache_config_scope = "{quote(cfg.cache_config_scope)}"
 cache_tool_contract = "{quote(cfg.cache_tool_contract)}"
 allow_dirty_worktree_source = false
+allow_coordinator_gate_approve = {"true" if cfg.allow_coordinator_gate_approve else "false"}
 retain_redacted_raw_results = {"true" if cfg.retain_redacted_raw_results else "false"}
 worker_env_allowlist = [{", ".join(f'"{quote(value)}"' for value in cfg.worker_env_allowlist)}]
 codex_command = "codex"

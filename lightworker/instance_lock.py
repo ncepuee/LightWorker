@@ -16,7 +16,15 @@ class InstanceLock:
         if self._file is not None:
             return True
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        handle = self.path.open("a+b")
+        try:
+            handle = self.path.open("a+b")
+        except PermissionError as exc:
+            # Windows reports a sharing violation as PermissionError when
+            # another process already holds the byte range. Treat it like any
+            # other contended lock so a passive scheduler can still start.
+            if getattr(exc, "winerror", None) in (32, 33):
+                return False
+            raise
         if handle.seek(0, os.SEEK_END) == 0:
             handle.write(b"0")
             handle.flush()
