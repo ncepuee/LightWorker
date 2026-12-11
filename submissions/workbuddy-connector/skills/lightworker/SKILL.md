@@ -16,12 +16,13 @@ description: 把复杂任务拆成可审查的多智能体任务图，运行只�
 ## 标准工作流
 
 1. 先体检：`lightworker doctor`，确认 CLI、网关与模型策略可用。
-2. 生成计划：`lightworker orchestrate "<目标>" --workspace "<绝对路径>" --mode auto_readonly`。
-   - `plan_only` 只生成计划；`auto_readonly` 自动跑只读 Worker，写任务停审批；`auto_execute` 才允许写任务排队。
+2. 生成并执行计划：`lightworker orchestrate "<目标>" --workspace "<绝对路径>" --mode auto_readonly --run`。
+   - 没有 `--run` 时，`orchestrate` 只把规划任务放进队列，子任务还没创建，后面的审批列表是空的。
+   - `plan_only` 只生成计划；`auto_readonly` 自动跑只读 Worker，写任务停在审批；`auto_execute` 才允许写任务排队。
    - 未经用户明确授权，只用 `auto_readonly`。
 3. 查看待审批：`lightworker tasks --status awaiting_approval`。
 4. 审批写任务：先向用户展示任务、目标与 worktree 信息；只有用户明确同意才执行 `lightworker approve <task-id>`，否则说明原因并拒绝。
-5. 推进执行：`lightworker run`。
+5. 批准后再推进：`lightworker run`。只读任务已在第 2 步跑完；这一步执行刚批准的写任务。
 6. 查看本地控制台（可选）：`lightworker web --no-open --port 8766`，然后用浏览器打开 `http://127.0.0.1:8766/`。
 
 ## 结果判读

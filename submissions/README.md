@@ -21,7 +21,7 @@ submissions/
 │   ├── skills/lightworker/SKILL.md
 │   └── lightworker-connector.zip
 └── pypi/                     # PyPI Trusted Publishing 配置与发布产物
-    ├── publish.yml           # GitHub Actions workflow，需放到 .github/workflows/
+    ├── publish.yml           # 与 .github/workflows/publish.yml 相同的归档副本
     ├── README.md             # PyPI publisher 配置字段说明
     └── artifacts/
         ├── lightworker-0.10.0-py3-none-any.whl
@@ -42,15 +42,15 @@ submissions/
 
 ### PyPI
 
-`publish.yml` 通过 GitHub Actions Trusted Publishing 发布，PyPI publisher 字段：Project `lightworker`、Owner `ncepuee`、Repository `LightWorker`、Workflow `publish.yml`、Environment `pypi`。0.10.0 已首发成功。
+`publish.yml` 是 `.github/workflows/publish.yml` 的归档副本，内容相同。0.10.0 已通过 Trusted Publishing 发布。`artifacts/` 中的 wheel 与 sdist 是 GitHub Release [`v0.10.0`](https://github.com/ncepuee/LightWorker/releases/tag/v0.10.0) 的原始文件，不是另一次本地构建。
 
-> 待办：PyPI 项目页 logo 未显示，因 README 使用相对路径图片，PyPI 会剥离。下次发版（如 0.10.1）前将 README 图片改为 `https://raw.githubusercontent.com/ncepuee/LightWorker/main/lightworker/web/...` 绝对 URL，再打 tag 发布。
+> 待办：PyPI 项目页 logo 未显示，因 README 使用相对路径图片，PyPI 会剥离。下次发版前将 README 图片改为绝对 URL，再打新 tag。不要对 `v0.10.0` 重复发布。
 
 ## 校验和
 
 | 文件 | SHA256 |
 | --- | --- |
-| `workbuddy-skill/lightworker-skill.zip` | `5a86c3b302d235136f32aa369527daee18862b6accc74ce49dc0b98cbf74aa95` |
-| `workbuddy-connector/lightworker-connector.zip` | `9bd1518836bad65a48da5fc2d27ee6525121b38423420d45192b5211b46ecb10` |
-| `pypi/artifacts/lightworker-0.10.0-py3-none-any.whl` | `db0fabb0bbe7925a17644baaa8e8298b54a5d0397aa525f81459aeb4e1e7a09e` |
-| `pypi/artifacts/lightworker-0.10.0.tar.gz` | `94e0d5841ed770ba59f2da613280002c3eb1a7881e05036df7c45abb75cd1c96` |
+| `workbuddy-skill/lightworker-skill.zip` | `3314197638c26f532eb497d933e430cb0d5f045efe0f5e66a00831d51845d196` |
+| `workbuddy-connector/lightworker-connector.zip` | `1532d3724e994b92d61f69a3cc166fae49b33e24d98156de185d612725fe26b9` |
+| `pypi/artifacts/lightworker-0.10.0-py3-none-any.whl` | `9901abd5f0b0322f44e21fc71c1e415ce26ca509aed1fbeff8a03c023383f769` |
+| `pypi/artifacts/lightworker-0.10.0.tar.gz` | `1b0097f69cd4213ff59c0a089ac5d718ca00db084fe65bf05cdcff80ef062f3c` |
