@@ -207,6 +207,7 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                     "/cursor-icon.svg": ("cursor-icon.svg", "image/svg+xml"),
                     "/opencode-icon.svg": ("opencode-icon.svg", "image/svg+xml"),
                     "/workbuddy-icon.svg": ("workbuddy-icon.svg", "image/svg+xml"),
+                    "/claude-icon.svg": ("claude-icon.svg", "image/svg+xml"),
                 }
                 if path in static:
                     name, content_type = static[path]
@@ -341,6 +342,12 @@ def _handler_factory(service: LightWorkerService, token: str, static_root: Path)
                     if any(k not in {"lite", "remove"} or not isinstance(v, bool) for k, v in body.items()):
                         raise ValueError("Expected only boolean lite and remove options.")
                     self._json(HTTPStatus.OK, service.configure_workbuddy_mcp(**body))
+                    return
+                if path == "/api/integrations/claude/mcp":
+                    body = self._read_json()
+                    if any(k not in {"lite", "remove"} or not isinstance(v, bool) for k, v in body.items()):
+                        raise ValueError("Expected only boolean lite and remove options.")
+                    self._json(HTTPStatus.OK, service.configure_claude_mcp(**body))
                     return
                 if path == "/api/integrations/dsh/bundle":
                     body = self._read_json()

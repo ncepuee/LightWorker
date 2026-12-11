@@ -406,7 +406,13 @@ def _installed_profiles(home: Path) -> tuple[list[str], str | None]:
     errors: list[str] = []
     try:
         if _directory_exists(profiles_dir):
-            candidates.update(entry.absolute() for entry in profiles_dir.iterdir())
+            # DSH stores shared dependencies here; it is not a profile and has
+            # no package.json of its own.
+            candidates.update(
+                entry.absolute()
+                for entry in profiles_dir.iterdir()
+                if entry.name != "node_modules"
+            )
     except (OSError, ValueError) as exc:
         errors.append(f"Cannot verify DSH profiles in {profiles_dir}: {exc}")
     override = os.environ.get("DSH_PROFILE_DIR")

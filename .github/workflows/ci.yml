@@ -106,7 +106,7 @@ jobs:
             "$env/bin/python" -I - <<'PY'
           from importlib.resources import files
           web = files("lightworker").joinpath("web")
-          names = ("antigravity", "codex", "cursor", "deepseek", "opencode", "workbuddy")
+          names = ("antigravity", "claude", "codex", "cursor", "deepseek", "opencode", "workbuddy")
           for name in names:
               assert web.joinpath(f"{name}-icon.svg").is_file(), name
           assert web.joinpath("lobehub-icons.LICENSE.txt").is_file()

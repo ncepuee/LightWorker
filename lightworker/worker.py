@@ -1638,6 +1638,11 @@ def build_worker(cfg: Config, spec: TaskSpec):
             f"Agent profile {harness!r} requires gateway injection, which "
             "GenericCliWorker does not support; use harness=codex instead"
         )
+    if harness == "claude":
+        # Imported lazily: claude_worker builds on this module's helpers.
+        from .claude_worker import ClaudeWorker
+
+        return ClaudeWorker(cfg, profile)
     return GenericCliWorker(cfg, profile)
 
 

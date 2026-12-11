@@ -111,10 +111,13 @@ BUILTIN_PROFILES: dict[str, AgentProfile] = {
     "claude": _profile(
         name="claude",
         command="claude",
-        description="Anthropic Claude Code CLI",
+        description="Anthropic Claude Code CLI (native stream-json harness)",
         prompt_mode="flag",
         prompt_flag="-p",
-        common_args=("--output-format", "json"),
+        # Served by the specialized ClaudeWorker, which owns the protocol flags
+        # (-p, --output-format stream-json, --permission-prompts none, isolation).
+        # common_args here are extra user flags appended after the executable.
+        common_args=(),
         readonly_args=("--permission-mode", "plan"),
         write_args=("--permission-mode", "acceptEdits"),
         auto_permission_args=("--dangerously-skip-permissions",),

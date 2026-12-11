@@ -34,6 +34,8 @@
 <p align="center">
   <a href="https://lobehub.com/icons/antigravity"><img src="lightworker/web/antigravity-icon.svg" alt="Antigravity" width="28" height="28"></a>
   &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/claude"><img src="lightworker/web/claude-icon.svg" alt="Claude Code" width="28" height="28"></a>
+  &nbsp;&nbsp;
   <a href="https://lobehub.com/icons/codex"><img src="lightworker/web/codex-icon.svg" alt="Codex" width="28" height="28"></a>
   &nbsp;&nbsp;
   <a href="https://lobehub.com/icons/deepseek"><img src="lightworker/web/deepseek-icon.svg" alt="DeepSeek Harness" width="28" height="28"></a>
@@ -47,7 +49,7 @@
   <a href="https://lobehub.com/icons/zhipu"><img src="lightworker/web/zhipu-icon.svg" alt="ZCode" width="28" height="28"></a>
 </p>
 
-<p align="center"><sub>Antigravity · Codex · DeepSeek Harness · Grok Build · OpenCode · WorkBuddy · ZCode<br>Icons from <a href="https://lobehub.com/icons">LobeHub</a>. Grok Build uses the Cursor mark. ZCode uses the Zhipu mark.</sub></p>
+<p align="center"><sub>Antigravity · Claude Code · Codex · DeepSeek Harness · Grok Build · OpenCode · WorkBuddy · ZCode<br>Icons from <a href="https://lobehub.com/icons">LobeHub</a>. Grok Build uses the Cursor mark. ZCode uses the Zhipu mark.</sub></p>
 
 LightWorker is a lightweight, local-first multi-agent task runner with no third-party Python runtime dependencies. Native harness support covers Antigravity, Codex, DeepSeek Harness, Grok Build, OpenCode, WorkBuddy, and ZCode: the Agents page shows sign-in and MCP setup, and the same client can run tasks as a worker. A declarative profile layer also covers other headless CLIs such as Claude Code, Gemini, Aider, and Goose. Read-only tasks are routed to CLI profiles with enforced read-only mode by default; others need an explicit `allow_unenforced_readonly = true`. It persists the task DAG in SQLite, and uses an isolated Git worktree for write tasks.
 
@@ -200,6 +202,7 @@ LightWorker registers with the clients you already run, then dispatches tasks ba
 | | Harness | MCP setup | Worker |
 |---|---|---|---|
 | <img src="lightworker/web/antigravity-icon.svg" alt="" width="20" height="20"> | [Antigravity](https://lobehub.com/icons/antigravity) | `lightworker mcp-install --target antigravity` writes `~/.gemini/config/mcp_config.json` | `antigravity` |
+| <img src="lightworker/web/claude-icon.svg" alt="" width="20" height="20"> | [Claude Code](https://lobehub.com/icons/claude) | `lightworker mcp-install --target claude` runs `claude mcp add-json --scope user` (user scope in `~/.claude.json`) | `ClaudeWorker` |
 | <img src="lightworker/web/codex-icon.svg" alt="" width="20" height="20"> | [Codex](https://lobehub.com/icons/codex) | `lightworker mcp-install --target codex` writes `$CODEX_HOME/config.toml` | `CodexWorker` |
 | <img src="lightworker/web/deepseek-icon.svg" alt="" width="20" height="20"> | [DeepSeek Harness](https://lobehub.com/icons/deepseek) | `lightworker mcp-install --target dsh` writes a plugin bundle you add from the Plugins page | `dsh` |
 | <img src="lightworker/web/cursor-icon.svg" alt="" width="20" height="20"> | [Grok Build](https://lobehub.com/icons/cursor) | `lightworker mcp-install --target grok` writes `~/.grok/config.toml` (`GROK_HOME` overrides the directory) | `grok`, `cursor` |
@@ -208,6 +211,19 @@ LightWorker registers with the clients you already run, then dispatches tasks ba
 | <img src="lightworker/web/zhipu-icon.svg" alt="" width="20" height="20"> | [ZCode](https://lobehub.com/icons/zhipu) | Worker harness with zero-config path detection. There is no separate MCP installer | `ZCodeWorker` |
 
 `lightworker submit --harness <name>` selects the worker. The sections below are the per-client steps.
+
+## Claude Code
+
+**Agents → Claude Code native integration** shows the detected Claude Code CLI, its local login and the LightWorker MCP entry. **Connect Claude Code** registers LightWorker as a user-scoped MCP server through the official `claude mcp add-json --scope user` / `claude mcp remove --scope user` commands, so a running Claude Code session that rewrites `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json` when set) never races LightWorker. The card flags a stale entry, such as a moved checkout or a missing interpreter, and **Update MCP** repairs it.
+
+```bash
+python -m lightworker mcp-install --target claude
+claude mcp get lightworker
+```
+
+The standalone CLI keeps its own login, separate from the Claude desktop app. Run `claude auth login` once, or click **OAuth login** on the card, before routing tasks to it. `ANTHROPIC_API_KEY` also works. Use `--full` for the complete toolset and `--remove` to disconnect. Open a new Claude Code session to load the tools.
+
+Claude Code is also a worker harness. `harness = "claude"` runs on `ClaudeWorker`, which streams `claude -p --output-format stream-json`. It records the session id and the model Claude actually served, maps token, prompt-cache and cost telemetry, and enforces read-only tasks with plan mode plus a tool denylist. Workers do not load your hooks, plugins, MCP servers or CLAUDE.md by default (`claude_isolation = "full"`). See [Dual-Worker-Harness](docs/wiki/Dual-Worker-Harness.md#5-native-claude-code-harness-claudeworker).
 
 ## Codex MCP
 

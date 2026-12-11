@@ -171,6 +171,8 @@ def test_status_detects_installed_bundle_in_dsh_profiles(config):
     )
     linked = home / "profiles" / "linked"
     (linked / "node_modules" / dsh.DSH_BUNDLE_NAME).mkdir(parents=True)
+    # Shared dependencies at the profiles root are not a DSH profile.
+    (home / "profiles" / "node_modules").mkdir()
 
     status = dsh.dsh_status(config)
     assert status["installed"] is True

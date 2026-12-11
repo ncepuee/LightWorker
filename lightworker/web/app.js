@@ -43,6 +43,8 @@ const state = {
   opencodeMcpBusy: false,
   workbuddyMcpMode: null,
   workbuddyMcpBusy: false,
+  claudeMcpMode: null,
+  claudeMcpBusy: false,
   cache: null,
   cacheModel: '',
   cacheWindow: 3600,
@@ -105,7 +107,7 @@ const I18N = {
     'viewSub.overview': '写下目标，让多个 Agent 在本地安全协作',
     'viewSub.tasks': '看板与列表双视图，3 秒自动同步进度',
     'viewSub.patterns': '按场景选择多智能体协作方式，一键发车',
-    'viewSub.agents': '管理本地 Agent CLI 执行端、Antigravity、Codex、DeepSeek、Grok Build、OpenCode 与 WorkBuddy 原生接入及 OAuth 登录',
+    'viewSub.agents': '管理本地 Agent CLI 执行端、Antigravity、Claude Code、Codex、DeepSeek、Grok Build、OpenCode 与 WorkBuddy 原生接入及 OAuth 登录',
     'viewSub.system': '连接配置、实时模型目录同步与全模型缓存诊断',
     'composer.title': '快速派发任务',
     'composer.sub': '输入你想完成的事和项目目录，默认只读安全分析，需要改动代码前会先请你审批。',
@@ -155,7 +157,7 @@ const I18N = {
     'sys.agentsMissing': '未检测到 {n} 个执行端（点击展开）',
     'sys.agentsNoneReady': '尚未检测到已安装的本地执行端 CLI',
     'sys.agentsManageLink': '管理执行端与 OAuth 登录 →',
-    'sys.agentsLinkDesc': '{ready} / {total} 个 CLI 已就绪 · 管理 OAuth 登录及 Antigravity、Codex、DeepSeek、Grok Build、OpenCode 与 WorkBuddy 原生接入',
+    'sys.agentsLinkDesc': '{ready} / {total} 个 CLI 已就绪 · 管理 OAuth 登录及 Antigravity、Claude Code、Codex、DeepSeek、Grok Build、OpenCode 与 WorkBuddy 原生接入',
     'sys.defaultTag': '默认',
     'sys.readonlyEnforced': '强制只读',
     'sys.antigravity': 'Antigravity',
@@ -219,6 +221,18 @@ const I18N = {
     'agents.opencodeMcpCurrent': 'OpenCode 已使用{mode} MCP 配置',
     'agents.opencodeMcpRemoved': '已从 OpenCode 移除 LightWorker MCP',
     'agents.opencodeConfigError': 'OpenCode 配置文件有误，请修复后刷新。',
+    'agents.claudeTitle': 'Claude Code 原生适配',
+    'agents.claudeMissing': '未检测到 Claude Code CLI',
+    'agents.claudeSetupHint': '安装 Claude Code 后即可登录并接入 MCP。',
+    'agents.claudeVersion': 'Claude Code 版本 {version}',
+    'agents.claudeMcpMode': 'Claude Code MCP 模式',
+    'agents.installClaudeMcp': '接入 Claude Code',
+    'agents.claudeMcpSaved': '已保存 Claude Code 的 LightWorker MCP 配置（{mode}），新会话生效',
+    'agents.claudeMcpCurrent': 'Claude Code 已使用{mode} MCP 配置',
+    'agents.claudeMcpRemoved': '已从 Claude Code 移除 LightWorker MCP',
+    'agents.claudeConfigError': 'Claude Code 配置文件 .claude.json 有误，请修复后刷新。',
+    'agents.claudeMcpStale': 'MCP 配置已失效（{mode}）',
+    'agents.claudeMcpStaleHint': '已注册的 LightWorker MCP 无法启动，点击「更新 MCP 配置」修复：',
     'agents.workbuddyTitle': 'WorkBuddy 原生适配',
     'agents.workbuddyMissing': '未检测到 WorkBuddy CLI',
     'agents.workbuddySetupHint': '可先配置 MCP，在 WorkBuddy 中信任 LightWorker 后重载 MCP。',
@@ -371,7 +385,7 @@ const I18N = {
     'viewSub.overview': 'Describe your goal and let local agents collaborate safely',
     'viewSub.tasks': 'Board and list views, synced every 3 seconds',
     'viewSub.patterns': 'Choose a multi-agent workflow by scenario and launch in one click',
-    'viewSub.agents': 'Local Agent CLIs, native Antigravity, Codex, DeepSeek, Grok Build, OpenCode, and WorkBuddy integrations, and OAuth accounts',
+    'viewSub.agents': 'Local Agent CLIs, native Antigravity, Claude Code, Codex, DeepSeek, Grok Build, OpenCode, and WorkBuddy integrations, and OAuth accounts',
     'viewSub.system': 'Connections, live model catalog sync, and multi-model cache diagnostics',
     'composer.title': 'Start a task',
     'composer.sub': 'Describe what you want done and pick a project folder. Read-only by default; edits require your approval.',
@@ -421,7 +435,7 @@ const I18N = {
     'sys.agentsMissing': '{n} not installed (expand)',
     'sys.agentsNoneReady': 'No local CLI harness detected yet',
     'sys.agentsManageLink': 'Manage Agents & OAuth →',
-    'sys.agentsLinkDesc': '{ready} of {total} CLIs ready · Manage OAuth sign-in and native Antigravity, Codex, DeepSeek, Grok Build, OpenCode, and WorkBuddy integrations',
+    'sys.agentsLinkDesc': '{ready} of {total} CLIs ready · Manage OAuth sign-in and native Antigravity, Claude Code, Codex, DeepSeek, Grok Build, OpenCode, and WorkBuddy integrations',
     'sys.defaultTag': 'Default',
     'sys.readonlyEnforced': 'Read-only safe',
     'sys.antigravity': 'Antigravity',
@@ -485,6 +499,18 @@ const I18N = {
     'agents.opencodeMcpCurrent': 'OpenCode already has the {mode} MCP configuration',
     'agents.opencodeMcpRemoved': 'Removed LightWorker MCP from OpenCode',
     'agents.opencodeConfigError': 'Fix the OpenCode configuration file and refresh.',
+    'agents.claudeTitle': 'Claude Code native integration',
+    'agents.claudeMissing': 'Claude Code CLI not detected',
+    'agents.claudeSetupHint': 'Install Claude Code to log in and register the MCP server.',
+    'agents.claudeVersion': 'Claude Code version {version}',
+    'agents.claudeMcpMode': 'Claude Code MCP mode',
+    'agents.installClaudeMcp': 'Connect Claude Code',
+    'agents.claudeMcpSaved': 'Saved the LightWorker MCP configuration for Claude Code ({mode}); new sessions pick it up',
+    'agents.claudeMcpCurrent': 'Claude Code already has the {mode} MCP configuration',
+    'agents.claudeMcpRemoved': 'Removed LightWorker MCP from Claude Code',
+    'agents.claudeConfigError': 'Fix the Claude Code .claude.json file and refresh.',
+    'agents.claudeMcpStale': 'MCP entry is stale ({mode})',
+    'agents.claudeMcpStaleHint': 'The registered LightWorker MCP cannot start. Click Update MCP to repair it:',
     'agents.workbuddyTitle': 'Native WorkBuddy Integration',
     'agents.workbuddyMissing': 'WorkBuddy CLI not detected',
     'agents.workbuddySetupHint': 'Configure MCP now, then trust LightWorker in WorkBuddy and reload MCP.',
@@ -1835,6 +1861,141 @@ async function configureOpencodeMcp(remove) {
   }
 }
 
+function claudeMcpState() {
+  // Doctor polls more often than the cached login status. Either source can flag a broken file.
+  const claude = { ...state.auth?.claude, ...state.doctor?.claude };
+  const error = claude.config_error ?? state.auth?.claude?.config_error ?? null;
+  const known = typeof claude.mcp_configured === 'boolean';
+  // Registration runs through the Claude Code CLI, so it needs the CLI.
+  const writable = known && error === null && claude.available !== false && !state.claudeMcpBusy;
+  const current = claude.mcp_configured && claude.mcp_mode === 'full' ? 'full' : 'lite';
+  return { claude, error, known, writable, mode: state.claudeMcpMode ?? current };
+}
+
+function renderClaudeMcp() {
+  const { claude, error, known, writable, mode } = claudeMcpState();
+  const configured = claude.mcp_configured === true;
+  const issue = configured ? claude.mcp_issue || null : null;
+  const meta = $('#agents-claude-meta');
+  if (!meta) return;
+  let status = t('agents.agMcpOff');
+  if (state.claudeMcpBusy) status = t('agents.mcpSaving');
+  else if (error !== null) status = t('agents.mcpConfigError');
+  else if (!known || (configured && typeof claude.mcp_enabled !== 'boolean')) {
+    status = t(state.authLoading ? 'agents.mcpChecking' : 'agents.mcpUnknown');
+  } else if (issue) {
+    status = t('agents.claudeMcpStale', { mode: mcpModeLabel(claude.mcp_mode) });
+  } else if (configured) {
+    status = t(claude.mcp_enabled ? 'agents.agMcpOn' : 'agents.mcpDisabled', { mode: mcpModeLabel(claude.mcp_mode) });
+  }
+  if (meta.textContent !== status) meta.textContent = status;
+  meta.classList.toggle('empty-meta', !configured || !claude.mcp_enabled || error !== null || state.claudeMcpBusy);
+
+  const name = claude.mcp_name || 'lightworker';
+  const nameEl = $('#claude-mcp-name');
+  if (nameEl) nameEl.textContent = `${name === 'lightworker' ? 'LightWorker' : name} MCP`;
+  const countEl = $('#claude-mcp-count');
+  if (countEl) {
+    countEl.textContent = Number.isInteger(claude.mcp_server_count)
+      ? t('agents.mcpCount', { n: claude.mcp_server_count }) : '';
+  }
+  const warning = $('#claude-config-error');
+  if (warning) {
+    let message = '';
+    if (error !== null) message = [t('agents.claudeConfigError'), error].filter(Boolean).join('\n');
+    else if (issue) message = `${t('agents.claudeMcpStaleHint')}\n${issue}`;
+    if (warning.textContent !== message) warning.textContent = message;
+    warning.hidden = !message;
+  }
+  $$('[data-claude-mode]').forEach((btn) => {
+    const selected = btn.dataset.claudeMode === mode;
+    btn.classList.toggle('active', selected);
+    btn.setAttribute('aria-pressed', String(selected));
+    btn.disabled = !writable;
+  });
+  const install = $('[data-claude-mcp="install"]');
+  const remove = $('[data-claude-mcp="remove"]');
+  if (install) {
+    install.textContent = t(configured ? 'agents.updateAgMcp' : 'agents.installClaudeMcp');
+    install.disabled = !writable;
+  }
+  if (remove) {
+    remove.hidden = !configured;
+    remove.disabled = !writable || !configured;
+  }
+}
+
+function renderClaudeIntegration(agent) {
+  const card = $('#agents-claude-card');
+  if (!card) return;
+  const { claude, error } = claudeMcpState();
+  const available = claude.available ?? agent?.available ?? claude.installed;
+  const missing = available === false;
+  const cli = $('#claude-cli-state');
+  if (cli) {
+    cli.hidden = typeof available !== 'boolean';
+    cli.className = `auth-pill ${available ? 'ok' : 'muted'}`;
+    cli.textContent = t(available ? 'sys.yes' : 'agents.claudeMissing');
+  }
+  const auth = state.authFailed ? null : agent?.auth;
+  const badge = authBadgeInfo(auth);
+  const pill = $('#claude-auth-state');
+  if (pill) {
+    pill.className = `auth-pill ${missing ? 'muted' : badge.cls}`;
+    pill.textContent = missing ? t('agents.claudeMissing') : t('agents.grokLocalAuth', { state: badge.text });
+  }
+  const details = [t('agents.claudeVersion', { version: claude.cli_version || '—' })];
+  if (missing && error === null) details.push(t('agents.claudeSetupHint'));
+  else if (state.authFailed) details.push(t('agents.authUnavailable'));
+  else if (!missing) details.push(auth?.method, auth?.account);
+  const detail = $('#claude-cli-detail');
+  if (detail) detail.textContent = details.filter(Boolean).join(' · ');
+
+  const login = $('#claude-login-btn');
+  if (login) {
+    const loginInfo = cliLoginButtonInfo(auth);
+    login.className = loginInfo.cls;
+    login.textContent = loginInfo.text;
+    login.hidden = missing || !agent?.can_login;
+  }
+  renderNativePaths(card, claude);
+  renderClaudeMcp();
+}
+
+async function configureClaudeMcp(remove) {
+  const { claude, writable, mode } = claudeMcpState();
+  if (!writable || (remove && !claude.mcp_configured)) return;
+  state.claudeMcpBusy = true;
+  renderClaudeMcp();
+  try {
+    const result = await api('/api/integrations/claude/mcp', {
+      method: 'POST',
+      body: JSON.stringify({ lite: mode === 'lite', remove }),
+    });
+    if (typeof result?.status?.mcp_configured !== 'boolean') {
+      throw new Error(result?.error || t('agents.mcpUnknown'));
+    }
+    if (state.auth) state.auth.claude = result.status;
+    if (state.doctor) state.doctor.claude = result.status;
+    state.claudeMcpMode = null;
+    if (result.status.config_error != null) {
+      toast(t('agents.claudeConfigError'), true);
+    } else {
+      const feedback = {
+        unchanged: 'agents.claudeMcpCurrent',
+        not_present: 'agents.agMcpOff',
+      }[result.action] || (remove ? 'agents.claudeMcpRemoved' : 'agents.claudeMcpSaved');
+      toast(t(feedback, { mode: mcpModeLabel(result.status.mcp_mode || result.mode) }));
+    }
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    await fetchAuthStatus(true);
+    state.claudeMcpBusy = false;
+    if (state.view === 'agents') renderClaudeMcp();
+  }
+}
+
 function workbuddyMcpState() {
   const workbuddy = { ...state.auth?.workbuddy, ...state.doctor?.workbuddy };
   const error = workbuddy.config_error ?? state.auth?.workbuddy?.config_error ?? null;
@@ -2099,6 +2260,7 @@ function renderAgents() {
   const data = state.auth;
   const cliAgents = Array.isArray(data?.cli_agents) ? data.cli_agents.filter(Boolean) : [];
   renderAntigravityIntegration(cliAgents.find((item) => item.name === 'antigravity'));
+  renderClaudeIntegration(cliAgents.find((item) => item.name === 'claude'));
   renderCodexIntegration(cliAgents.find((item) => item.name === 'codex'));
   renderDshIntegration();
   renderGrokIntegration(cliAgents.find((item) => item.name === 'cursor') || cliAgents.find((item) => item.name === 'grok'));
@@ -3318,6 +3480,12 @@ $$('[data-opencode-mode]').forEach((btn) => btn.addEventListener('click', () => 
   renderOpencodeMcp();
 }));
 $$('[data-opencode-mcp]').forEach((btn) => btn.addEventListener('click', () => configureOpencodeMcp(btn.dataset.opencodeMcp === 'remove')));
+$$('[data-claude-mode]').forEach((btn) => btn.addEventListener('click', () => {
+  if (!claudeMcpState().writable) return;
+  state.claudeMcpMode = btn.dataset.claudeMode;
+  renderClaudeMcp();
+}));
+$$('[data-claude-mcp]').forEach((btn) => btn.addEventListener('click', () => configureClaudeMcp(btn.dataset.claudeMcp === 'remove')));
 $$('[data-workbuddy-mode]').forEach((btn) => btn.addEventListener('click', () => {
   state.workbuddyMcpMode = btn.dataset.workbuddyMode;
   renderWorkbuddyMcp();

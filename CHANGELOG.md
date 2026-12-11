@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Added
+
+- 执行端页面新增 Claude Code 原生适配（LobeHub Claude 图标）：发现 Claude Code CLI（npm `claude.cmd` 优先解析为包内 `claude.exe`），显示版本与 `claude auth status` 登录状态，支持 OAuth 登录；通过官方 `claude mcp add-json/remove --scope user` 注册用户级 LightWorker MCP，轻量／完整切换。卡片会识别失效的已注册条目（解释器不存在、`PYTHONPATH` 不含 LightWorker）并提示一键更新。CLI 同步支持 `mcp-install --target claude` 与 `mcp-config --format claude`。
+- **原生 Claude Code Harness（`ClaudeWorker`）**：`claude` 执行端从通用 profile 升级为专用 worker，使用 `--output-format stream-json --verbose` 实时流，提示词走 stdin。
+  - 实时 `claude.*` 事件（init / assistant / user / result / permission_denied），超长字符串截断，init 只保留路由相关字段。
+  - `session_id` 回写 `backend_session_id`；`claude_session_persistence = true` 时可用 `claude --resume <id>` 复盘 worker 会话。
+  - 路由审计：记录实际服务的模型（`worker.route_observed`），按显式请求的 `--model`（完整 id 或 `sonnet` / `opus[1m]` 等别名）判定 `verified` / `mismatch`；未指定模型为 `unverified`。只有显式 `requested_model` 会转发给 `--model`。
+  - 遥测：`result.usage` 映射到 `worker.usage`（总输入 = input + cache_read + cache_creation，命中 = cache_read），并记录 `total_cost_usd`、轮数、耗时。
+- `[runner]` 新增 `claude_isolation`（`full` / `mcp` / `off`，默认 `full`）、`claude_max_budget_usd`（映射 `--max-budget-usd`，0 为不限）、`claude_session_persistence`。
+
+### Fixed
+
+- 修复 Claude Code 登录态探测：`claude auth status` 未登录时退出码为 1 但仍输出 JSON，之前一律显示「待检查」，现在正确显示「未登录」。
+- Claude Code 以 `subtype: "success"` + `is_error: true` 报告的失败（如未登录 `api_error: "no_credential"`）、拒答、预算／轮数／结构化输出重试上限，现在都会让任务失败并给出原因，不再当作空结果。
+- `--json-schema` 传给 Claude Code 前去掉 `$schema`（draft 2020-12）声明，Claude Code 的校验器不认这个声明。
+
+### Security
+
+- `claude_isolation = "full"`（默认）使用 `--safe-mode --strict-mcp-config`：worker 不加载用户／项目的 hooks、插件、skills、MCP 服务器与 CLAUDE.md，避免递归调用 LightWorker 自身 MCP。
+- 只读任务在 `--permission-mode plan` 之外再加 `--disallowedTools Edit,Write,NotebookEdit`，且始终 `--permission-prompts none`。
+- Worker、状态探测和 OAuth 登录都会去除把进程绑定到父 Claude Code 会话的环境变量（`CLAUDECODE`、`CLAUDE_CODE_SESSION_ID`、`CLAUDE_CODE_HOST_*`、`CLAUDE_CODE_SIMPLE` 等），`ANTHROPIC_*` 凭据与 `CLAUDE_CONFIG_DIR` 等用户配置照常透传。
+
 ## 0.10.0 - 2026-12-08
 
 ### Added

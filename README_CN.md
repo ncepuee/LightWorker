@@ -33,6 +33,8 @@
 <p align="center">
   <a href="https://lobehub.com/icons/antigravity"><img src="lightworker/web/antigravity-icon.svg" alt="Antigravity" width="28" height="28"></a>
   &nbsp;&nbsp;
+  <a href="https://lobehub.com/icons/claude"><img src="lightworker/web/claude-icon.svg" alt="Claude Code" width="28" height="28"></a>
+  &nbsp;&nbsp;
   <a href="https://lobehub.com/icons/codex"><img src="lightworker/web/codex-icon.svg" alt="Codex" width="28" height="28"></a>
   &nbsp;&nbsp;
   <a href="https://lobehub.com/icons/deepseek"><img src="lightworker/web/deepseek-icon.svg" alt="DeepSeek Harness" width="28" height="28"></a>
@@ -46,13 +48,13 @@
   <a href="https://lobehub.com/icons/zhipu"><img src="lightworker/web/zhipu-icon.svg" alt="ZCode" width="28" height="28"></a>
 </p>
 
-<p align="center"><sub>Antigravity · Codex · DeepSeek Harness · Grok Build · OpenCode · WorkBuddy · ZCode<br>图标来自 <a href="https://lobehub.com/icons">LobeHub</a>。Grok Build 使用 Cursor 标，ZCode 使用智谱标。</sub></p>
+<p align="center"><sub>Antigravity · Claude Code · Codex · DeepSeek Harness · Grok Build · OpenCode · WorkBuddy · ZCode<br>图标来自 <a href="https://lobehub.com/icons">LobeHub</a>。Grok Build 使用 Cursor 标，ZCode 使用智谱标。</sub></p>
 
-LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker Runner。原生 Harness 覆盖 Antigravity、Codex、DeepSeek Harness、Grok Build、OpenCode、WorkBuddy 和 ZCode：执行端页面显示登录与 MCP 接入，同一个客户端也可以作为 Worker 跑任务。声明式 Agent Profile 还可以接入 Claude Code、Gemini、Aider、Goose 等 headless CLI。任务 DAG 存在 SQLite，写任务进入隔离 Git worktree。
+LightWorker 是一个本地优先、零运行时依赖的轻量多 Agent Worker Runner。原生 Harness 覆盖 Antigravity、Claude Code、Codex、DeepSeek Harness、Grok Build、OpenCode、WorkBuddy 和 ZCode：执行端页面显示登录与 MCP 接入，同一个客户端也可以作为 Worker 跑任务。声明式 Agent Profile 还可以接入 Gemini、Aider、Goose 等 headless CLI。任务 DAG 存在 SQLite，写任务进入隔离 Git worktree。
 
 **v0.10.0 新增功能。** 执行端页面统一显示 Antigravity、Codex、DeepSeek Harness、Grok Build、OpenCode 和 WorkBuddy 的登录状态与 MCP 接入方式。轻量模式提供 7 个工具，用于创建协作任务、派发执行端、读取进度和处理审批。[版本说明](RELEASE_NOTES_v0.10.0.md)
 
-- **原生 Harness**：执行端页面与 Worker 覆盖 Antigravity、Codex、DeepSeek Harness、Grok Build、OpenCode、WorkBuddy、ZCode。`CodexWorker` / `ZCodeWorker` 是专用实现，其余走内置 Agent Profile 或 `GenericCliWorker`。`lightworker submit --harness <name>` 选择执行端。
+- **原生 Harness**：执行端页面与 Worker 覆盖 Antigravity、Claude Code、Codex、DeepSeek Harness、Grok Build、OpenCode、WorkBuddy、ZCode。`ClaudeWorker` / `CodexWorker` / `ZCodeWorker` 是专用实现，其余走内置 Agent Profile 或 `GenericCliWorker`。`lightworker submit --harness <name>` 选择执行端。
 - **可扩展的执行端配置。** 使用 `[agents.*]` 覆盖内置配置或注册自定义 CLI。系统默认将原工作区的只读任务派给具有只读约束的执行端，写任务进入审批和隔离 worktree。
 - **ZCode 零配置自动探测**：自动识别标准安装路径——Windows 的系统标准应用路径、`%ProgramFiles%` 及 `%LOCALAPPDATA%`，macOS 的 `/Applications/ZCode.app` 与 `~/Applications/ZCode.app`（CLI 入口为应用包内 `Contents/Resources/glm/zcode.cjs`）。
 - **安全模式对齐**：写任务严格映射至 `--mode edit`，只读任务映射至 `--mode plan`，严格拒绝破坏性 `yolo` 模式。
@@ -122,6 +124,7 @@ LightWorker 先接入你正在用的客户端，再把任务派回这些 Harness
 | | Harness | MCP 接入 | Worker |
 |---|---|---|---|
 | <img src="lightworker/web/antigravity-icon.svg" alt="" width="20" height="20"> | [Antigravity](https://lobehub.com/icons/antigravity) | `lightworker mcp-install --target antigravity` 写入 `~/.gemini/config/mcp_config.json` | `antigravity` |
+| <img src="lightworker/web/claude-icon.svg" alt="" width="20" height="20"> | [Claude Code](https://lobehub.com/icons/claude) | `lightworker mcp-install --target claude` 调用 `claude mcp add-json --scope user`（用户级，存于 `~/.claude.json`） | `ClaudeWorker` |
 | <img src="lightworker/web/codex-icon.svg" alt="" width="20" height="20"> | [Codex](https://lobehub.com/icons/codex) | `lightworker mcp-install --target codex` 写入 `$CODEX_HOME/config.toml` | `CodexWorker` |
 | <img src="lightworker/web/deepseek-icon.svg" alt="" width="20" height="20"> | [DeepSeek Harness](https://lobehub.com/icons/deepseek) | `lightworker mcp-install --target dsh` 生成插件包，在「插件」页添加 | `dsh` |
 | <img src="lightworker/web/cursor-icon.svg" alt="" width="20" height="20"> | [Grok Build](https://lobehub.com/icons/cursor) | `lightworker mcp-install --target grok` 写入 `~/.grok/config.toml`（可用 `GROK_HOME` 改目录） | `grok`、`cursor` |
@@ -130,6 +133,19 @@ LightWorker 先接入你正在用的客户端，再把任务派回这些 Harness
 | <img src="lightworker/web/zhipu-icon.svg" alt="" width="20" height="20"> | [ZCode](https://lobehub.com/icons/zhipu) | 作为 Worker 自动探测安装路径，没有单独的 MCP 安装器 | `ZCodeWorker` |
 
 下面是各客户端的接入步骤。
+
+## 接入 Claude Code
+
+「执行端 → Claude Code 原生适配」显示检测到的 Claude Code CLI、本机登录状态和 LightWorker MCP 接入情况。点击 **接入 Claude Code** 会通过官方命令 `claude mcp add-json --scope user` / `claude mcp remove --scope user` 注册用户级 MCP。运行中的 Claude Code 会不断改写 `~/.claude.json`（设置了 `CLAUDE_CONFIG_DIR` 时为 `$CLAUDE_CONFIG_DIR/.claude.json`），所以 LightWorker 不直接改这个文件。如果已注册的条目失效（例如项目目录搬走或解释器不存在），卡片会提示原因，点 **更新 MCP 配置** 即可修复。
+
+```bash
+python -m lightworker mcp-install --target claude
+claude mcp get lightworker
+```
+
+独立 CLI 的登录与 Claude 桌面版互不相通。派任务前先运行一次 `claude auth login`（或点卡片上的 **OAuth 登录**），也可以使用 `ANTHROPIC_API_KEY`。`--full` 切换完整工具集，`--remove` 移除接入。打开新的 Claude Code 会话即可加载工具。
+
+Claude Code 同时也是 Worker 执行端：`harness = "claude"` 由 `ClaudeWorker` 执行，使用 `claude -p --output-format stream-json` 实时流，记录会话 ID 和实际服务的模型，映射 token、提示缓存与费用遥测；只读任务使用 plan 模式加工具黑名单。默认 `claude_isolation = "full"`，Worker 不加载你的 hooks、插件、MCP 和 CLAUDE.md。详见 [Dual-Worker-Harness](docs/wiki/Dual-Worker-Harness.md#5-native-claude-code-harness-claudeworker)。
 
 ## 接入 Codex MCP
 
