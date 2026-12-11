@@ -220,7 +220,7 @@ def test_windows_npm_shim_resolves_to_native_binary(tmp_path, monkeypatch):
     assert ci.claude_command_prefix() == [str(shim)]
 
 
-def test_login_launch_uses_native_prefix_and_drops_parent_session(tmp_path, monkeypatch):
+def test_login_launch_uses_native_prefix_and_drops_parent_session(monkeypatch):
     launched = {}
 
     class FakePopen:
@@ -228,11 +228,12 @@ def test_login_launch_uses_native_prefix_and_drops_parent_session(tmp_path, monk
             launched["argv"] = argv
             launched["env"] = kwargs.get("env")
 
-    native = tmp_path / "claude.exe"
-    # macOS quotes the login command inside osascript. Exercise that wrapper
-    # on every runner so the assertion does not depend on the host terminal.
+    # A POSIX path stays literal inside the AppleScript string. A Windows
+    # tmp_path would be backslash-escaped by the macOS launcher and would not
+    # match str(path) after that escaping.
+    native = "/opt/claude/claude"
     monkeypatch.setattr(auth.sys, "platform", "darwin")
-    monkeypatch.setattr(auth, "claude_command_prefix", lambda command=None: [str(native)])
+    monkeypatch.setattr(auth, "claude_command_prefix", lambda command=None: [native])
     monkeypatch.setenv("CLAUDE_CODE_SIMPLE", "1")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "parent")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://example.invalid")
@@ -241,7 +242,8 @@ def test_login_launch_uses_native_prefix_and_drops_parent_session(tmp_path, monk
     auth.launch_oauth_login("claude", source="cli")
     command_line = " ".join(launched["argv"])
     assert launched["argv"][0] == "osascript"
-    assert str(native) in command_line
+    assert f"{native} auth login" in command_line
+    # osascript keeps a closing quote after the command.
     assert command_line.replace('"', "").rstrip().endswith("auth login")
     env = launched["env"]
     assert "CLAUDE_CODE_SIMPLE" not in env and "CLAUDE_CODE_SESSION_ID" not in env
