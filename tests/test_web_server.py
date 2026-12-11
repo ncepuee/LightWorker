@@ -65,6 +65,9 @@ class FakeService:
     def approve(self, task_id, approval_id=None, scope_digest=None):
         return {"task_id": task_id, "status": "queued", "approval_id": approval_id, "scope_digest": scope_digest}
 
+    def configure_claude_mcp(self, *, lite=True, remove=False):
+        return {"action": "removed" if remove else "installed", "mode": "lite" if lite else "full", "status": {"mcp_configured": not remove}}
+
     def cache_metrics(self, model=None, gateway=None, window_seconds=None):
         return {"model": model, "gateway": gateway, "window_seconds": window_seconds, "warm": {"samples": 0, "cache_hit_rate": None}, "cohorts": [], "target": {"status": "insufficient_samples"}}
 
@@ -128,7 +131,7 @@ def test_web_health_static_and_mutation_token():
             assert response.headers.get_content_type() == "image/png"
             assert response.read(8) == b"\x89PNG\r\n\x1a\n"
 
-        for icon in ("antigravity-icon.svg", "codex-icon.svg", "deepseek-icon.svg", "cursor-icon.svg"):
+        for icon in ("antigravity-icon.svg", "claude-icon.svg", "codex-icon.svg", "deepseek-icon.svg", "cursor-icon.svg"):
             assert f'src="/{icon}"' in html
             with urlopen(f"{base}/{icon}", timeout=2) as response:
                 assert response.headers.get_content_type() == "image/svg+xml"
@@ -153,6 +156,18 @@ def test_web_health_static_and_mutation_token():
         )
         assert status == 202
         assert payload["root_task_id"] == "task-test"
+
+        status, payload = request_json(
+            f"{base}/api/integrations/claude/mcp",
+            method="POST",
+            token="test-token",
+            body={"lite": False},
+        )
+        assert status == 200
+        assert payload["action"] == "installed" and payload["mode"] == "full"
+        with pytest.raises(HTTPError) as rejected:
+            request_json(f"{base}/api/integrations/claude/mcp", method="POST", token="test-token", body={"lite": "yes"})
+        assert rejected.value.code == 400
 
         status, payload = request_json(f"{base}/api/templates")
         assert status == 200

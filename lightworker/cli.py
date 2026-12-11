@@ -172,9 +172,9 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_cfg.add_argument("--lite", action="store_true", help="Generate config for lightweight 7-tool mode")
     mcp_cfg.add_argument(
         "--format",
-        choices=["toml", "codex", "json", "antigravity", "opencode", "workbuddy"],
+        choices=["toml", "codex", "json", "antigravity", "claude", "opencode", "workbuddy"],
         default="toml",
-        help="Output format: codex (TOML), toml (legacy names), json (Claude Code / Cursor), antigravity, opencode, or workbuddy",
+        help="Output format: codex (TOML), toml (legacy names), json (Cursor), claude, antigravity, opencode, or workbuddy",
     )
     mcp_install = sub.add_parser(
         "mcp-install",
@@ -182,9 +182,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mcp_install.add_argument(
         "--target",
-        choices=["antigravity", "codex", "dsh", "grok", "opencode", "workbuddy"],
+        choices=["antigravity", "claude", "codex", "dsh", "grok", "opencode", "workbuddy"],
         default="antigravity",
-        help="Target client; dsh writes a plugin bundle, grok edits ~/.grok/config.toml, opencode edits ~/.config/opencode/opencode.json, workbuddy edits ~/.workbuddy/mcp.json",
+        help="Target client; claude runs `claude mcp add-json --scope user`, dsh writes a plugin bundle, grok edits ~/.grok/config.toml, opencode edits ~/.config/opencode/opencode.json, workbuddy edits ~/.workbuddy/mcp.json",
     )
     toolset = mcp_install.add_mutually_exclusive_group()
     toolset.add_argument("--lite", action="store_true", help="Use lightweight 7-tool mode (default)")
@@ -283,6 +283,11 @@ def main(argv: list[str] | None = None) -> int:
 
             _json(opencode_mcp_snippet(cfg, lite=bool(args.lite)))
             return 0
+        if args.format == "claude":
+            from .claude_integration import claude_mcp_snippet
+
+            _json(claude_mcp_snippet(cfg, lite=bool(args.lite)))
+            return 0
         if args.format == "workbuddy":
             from .workbuddy_integration import workbuddy_mcp_snippet
 
@@ -341,6 +346,15 @@ def main(argv: list[str] | None = None) -> int:
 
             try:
                 _json(install_opencode_mcp(cfg, lite=not args.full, remove=args.remove))
+            except (OSError, ValueError) as exc:
+                _json({"error": str(exc)})
+                return 2
+            return 0
+        if args.target == "claude":
+            from .claude_integration import install_claude_mcp
+
+            try:
+                _json(install_claude_mcp(cfg, lite=not args.full, remove=args.remove))
             except (OSError, ValueError) as exc:
                 _json({"error": str(exc)})
                 return 2

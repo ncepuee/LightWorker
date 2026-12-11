@@ -368,6 +368,46 @@
 
               <div class="native-integration">
                 <div class="sys-group-head">
+                  <h2 id="agents-claude-title" data-i18n="agents.claudeTitle">Claude Code 原生适配</h2>
+                  <span class="sys-group-meta" id="agents-claude-meta" role="status"></span>
+                </div>
+                <section class="card native-card" id="agents-claude-card" aria-labelledby="agents-claude-title">
+                  <div class="native-brand">
+                    <img class="native-icon" src="/claude-icon.svg" alt="" width="44" height="44">
+                    <div class="native-copy">
+                      <div class="native-title">
+                        <strong>Claude Code</strong>
+                        <span class="auth-pill muted" id="claude-cli-state" hidden></span>
+                        <span class="auth-pill muted" id="claude-auth-state"></span>
+                      </div>
+                      <div class="native-detail" id="claude-cli-detail"></div>
+                    </div>
+                  </div>
+                  <div class="native-actions native-auth-actions">
+                    <button type="button" class="btn primary xs" id="claude-login-btn" data-auth-login="claude" data-auth-source="cli" hidden></button>
+                    <button type="button" class="btn subtle xs" id="claude-refresh-btn" data-auth-refresh data-i18n="top.refresh">刷新</button>
+                  </div>
+                  <div class="native-mcp-head">
+                    <div class="native-title"><strong id="claude-mcp-name">LightWorker MCP</strong><span class="native-count" id="claude-mcp-count"></span></div>
+                    <div class="segmented-control" role="group" aria-label="Claude Code MCP 模式" data-i18n-aria="agents.claudeMcpMode">
+                      <button type="button" class="seg-btn active" data-claude-mode="lite" aria-pressed="true" data-i18n="agents.mcpLite" disabled>轻量</button>
+                      <button type="button" class="seg-btn" data-claude-mode="full" aria-pressed="false" data-i18n="agents.mcpFull" disabled>完整</button>
+                    </div>
+                  </div>
+                  <div class="native-actions native-mcp-actions">
+                    <button type="button" class="btn primary xs" data-claude-mcp="install" disabled>接入 Claude Code</button>
+                    <button type="button" class="btn subtle xs" data-claude-mcp="remove" data-i18n="agents.removeAgMcp" hidden disabled>移除 MCP</button>
+                    <div class="summary-callout error" id="claude-config-error" role="alert" hidden></div>
+                  </div>
+                  <dl class="native-paths">
+                    <dt data-i18n="agents.cliPath">CLI 路径</dt><dd data-path-field="cli_path"></dd>
+                    <dt data-i18n="agents.configPath">配置文件</dt><dd data-path-field="mcp_config_path"></dd>
+                  </dl>
+                </section>
+              </div>
+
+              <div class="native-integration">
+                <div class="sys-group-head">
                   <h2 id="agents-codex-title" data-i18n="agents.codexTitle">Codex 原生适配</h2>
                   <span class="sys-group-meta" id="agents-codex-meta" role="status"></span>
                 </div>

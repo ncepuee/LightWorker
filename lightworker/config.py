@@ -464,6 +464,14 @@ class Config:
     agent_profiles: dict[str, AgentProfile] = field(
         default_factory=lambda: merge_agent_profiles()
     )
+    # Native Claude Code harness (ClaudeWorker).
+    # full: --safe-mode --strict-mcp-config (no user hooks/plugins/MCP/CLAUDE.md)
+    # mcp:  --strict-mcp-config only; off: inherit the user's Claude Code setup.
+    claude_isolation: str = "full"
+    # Per-task spend cap passed as --max-budget-usd; 0 disables the cap.
+    claude_max_budget_usd: float = 0.0
+    # Keep worker sessions resumable with `claude --resume <backend_session_id>`.
+    claude_session_persistence: bool = False
     codex_command: str = "codex"
     dsh_command: str = "dsh"
     codex_ignore_user_config: bool = False
@@ -995,6 +1003,9 @@ def load_config(home: str | Path | None = None, config_path: str | Path | None =
             "worker_harness",
             "zcode_command",
             "zcode_cli_path",
+            "claude_isolation",
+            "claude_max_budget_usd",
+            "claude_session_persistence",
             "default_gateway",
         ):
             if key in runner:
@@ -1064,6 +1075,7 @@ def load_config(home: str | Path | None = None, config_path: str | Path | None =
     _validate_worker_profiles(cfg)
     _validate_cache_lab(cfg)
     _validate_worker_environment(cfg)
+    _validate_claude_settings(cfg)
     cfg.ensure_dirs()
     cfg.load_synced_models()
     return cfg
@@ -1165,6 +1177,20 @@ def _validate_worker_environment(cfg: Config) -> None:
     ]
     if invalid:
         raise ValueError(f"Invalid worker_env_allowlist entries: {invalid}")
+
+
+CLAUDE_ISOLATION_MODES = ("full", "mcp", "off")
+
+
+def _validate_claude_settings(cfg: Config) -> None:
+    if cfg.claude_isolation not in CLAUDE_ISOLATION_MODES:
+        raise ValueError("claude_isolation must be one of: " + ", ".join(CLAUDE_ISOLATION_MODES))
+    budget = cfg.claude_max_budget_usd
+    if isinstance(budget, bool) or not isinstance(budget, (int, float)) or budget < 0:
+        raise ValueError("claude_max_budget_usd must be a non-negative number (0 disables the cap)")
+    cfg.claude_max_budget_usd = float(budget)
+    if not isinstance(cfg.claude_session_persistence, bool):
+        raise ValueError("claude_session_persistence must be a TOML boolean (true/false)")
 
 
 def write_default_config(cfg: Config, overwrite: bool = False) -> Path:
@@ -1296,6 +1322,10 @@ retain_redacted_raw_results = {"true" if cfg.retain_redacted_raw_results else "f
 worker_env_allowlist = [{", ".join(f'"{quote(value)}"' for value in cfg.worker_env_allowlist)}]
 codex_command = "codex"
 codex_ignore_user_config = {isolated}
+# Native Claude Code harness: full | mcp | off (see config.example.toml)
+claude_isolation = "{quote(cfg.claude_isolation)}"
+claude_max_budget_usd = {cfg.claude_max_budget_usd}
+claude_session_persistence = {"true" if cfg.claude_session_persistence else "false"}
 default_gateway = "{default_gateway}"
 {gateway_lines.rstrip()}
 

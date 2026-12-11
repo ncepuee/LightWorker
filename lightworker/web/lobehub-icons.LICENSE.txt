@@ -1,5 +1,6 @@
-Antigravity, Codex, DeepSeek, Cursor, OpenCode, WorkBuddy and Zhipu SVGs from LobeHub Icons
+Antigravity, Claude, Codex, DeepSeek, Cursor, OpenCode, WorkBuddy and Zhipu SVGs from LobeHub Icons
 https://lobehub.com/icons/antigravity
+https://lobehub.com/icons/claude
 https://lobehub.com/icons/codex
 https://lobehub.com/icons/deepseek
 https://lobehub.com/icons/cursor

@@ -23,6 +23,7 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 from typing import Any
 
+from .claude_integration import claude_command_prefix, claude_login_state, claude_status, strip_parent_session
 from .codex_integration import codex_command_prefix, codex_status
 from .grok_integration import grok_auth_status, grok_command_prefix, grok_status
 from .opencode_integration import _edit_path, opencode_status
@@ -378,32 +379,9 @@ def install_antigravity_mcp(
 
 
 def _probe_claude_auth() -> dict[str, Any]:
-    code, stdout, _ = _run_quick(["claude", "auth", "status"], timeout=3.5)
-    if code == 0 and stdout.strip():
-        try:
-            payload = json.loads(stdout)
-            if isinstance(payload, dict):
-                logged_in = bool(payload.get("loggedIn"))
-                method = str(payload.get("authMethod") or "oauth")
-                provider = str(payload.get("apiProvider") or "")
-                return {
-                    "state": "logged_in" if logged_in else "not_logged_in",
-                    "logged_in": logged_in,
-                    "method": "Claude OAuth" if "oauth" in method.lower() else method,
-                    "account": (provider or "Anthropic") if logged_in else None,
-                    "needs_reauth": False,
-                }
-        except json.JSONDecodeError:
-            pass
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return {
-            "state": "api_key",
-            "logged_in": True,
-            "method": "api_key_env",
-            "account": "ANTHROPIC_API_KEY",
-            "needs_reauth": False,
-        }
-    return {"state": "unknown", "logged_in": False, "method": "Anthropic OAuth", "account": None, "needs_reauth": False}
+    # ``claude auth status`` exits 1 when logged out but still prints its JSON
+    # report; claude_login_state parses it regardless of the exit code.
+    return claude_login_state()
 
 
 def _probe_codex_auth(command: str) -> dict[str, Any]:
@@ -827,8 +805,11 @@ def launch_oauth_login(
     argv: list[str] = plan["argv"]
     is_codex = plan["source"] == "cli" and plan["target"] in {"codex", "codex-cli"}
     is_grok = plan["source"] == "cli" and plan["target"] in {"grok", "cursor"}
+    is_claude = plan["source"] == "cli" and plan["target"] == "claude"
     if is_codex:
         prefix = codex_command_prefix(argv[0])
+    elif is_claude:
+        prefix = claude_command_prefix(argv[0])
     elif is_grok:
         prefix = grok_command_prefix(argv[0])
     else:
@@ -845,6 +826,10 @@ def launch_oauth_login(
         raise ValueError(f"Required CLI command is not installed on PATH: {argv[0]}")
     exec_argv = [*prefix, *argv[1:]]
     env = _loopback_no_proxy_env()
+    if is_claude:
+        # A login started from inside a Claude Code session must not inherit
+        # that session's host coupling (CLAUDE_CODE_SIMPLE disables OAuth).
+        env = strip_parent_session(env)
 
     if interactive_current_tty:
         proc = subprocess.run(exec_argv, env=env, check=False)
@@ -1014,12 +999,13 @@ def probe_auth_status(
     by_name = {str(h.get("name")): dict(h) for h in harnesses}
     ag_info = antigravity_status(cfg)
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=9) as pool:
         codex_info = pool.submit(codex_status, cfg)
         dsh_info = pool.submit(dsh_status, cfg)
         grok_info = pool.submit(grok_status, cfg)
         opencode_info = pool.submit(opencode_status, cfg)
         workbuddy_info = pool.submit(workbuddy_status, cfg)
+        claude_info = pool.submit(claude_status, cfg)
         codex_probes = {
             command: pool.submit(_probe_codex_auth, command)
             for command in {
@@ -1131,6 +1117,7 @@ def probe_auth_status(
         "grok": grok_info.result(),
         "opencode": opencode_info.result(),
         "workbuddy": workbuddy_info.result(),
+        "claude": claude_info.result(),
         "antigravity": ag_info,
         "cli_agents": cli_items,
         "opencodex": ocx,

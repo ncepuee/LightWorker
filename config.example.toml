@@ -44,6 +44,20 @@ default_gateway = "opencodex"
 # Windows paths must use single quotes (literal string) or escaped backslashes.
 # zcode_cli_path = 'D:\ZCode\resources\glm\zcode.cjs'
 
+# Native Claude Code harness (harness = "claude", served by ClaudeWorker).
+# The standalone CLI must be signed in once: run `claude auth login` in a terminal
+# (the Claude desktop app's login does not carry over); `lightworker doctor` shows it.
+#   full: --safe-mode --strict-mcp-config. No user/project hooks, plugins, skills,
+#         MCP servers or CLAUDE.md, so a worker cannot recurse into LightWorker's
+#         own MCP server or trigger SessionStart hooks.
+#   mcp:  --strict-mcp-config only (keeps CLAUDE.md, hooks, plugins, skills).
+#   off:  inherit the user's complete Claude Code configuration.
+claude_isolation = "full"
+# Per-task spend cap forwarded as --max-budget-usd (API-key billing); 0 = no cap.
+claude_max_budget_usd = 0
+# true keeps worker transcripts so `claude --resume <backend_session_id>` works.
+claude_session_persistence = false
+
 # Allow worker sandbox network access (gh / git push) while keeping workspace-write file limits
 codex_sandbox_network_access = false
 # codex_base_url = "http://127.0.0.1:10100/v1"

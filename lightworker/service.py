@@ -24,6 +24,8 @@ from .codex_integration import codex_status, install_codex_mcp
 from .grok_integration import grok_status, install_grok_mcp
 from .opencode_integration import opencode_status, install_opencode_mcp
 from .workbuddy_integration import workbuddy_status, install_workbuddy_mcp
+from .claude_integration import claude_status, install_claude_mcp
+from .claude_worker import CLAUDE_HARNESS, CLAUDE_PROTOCOL, ClaudeWorker
 from .config import Config, find_default_antigravity_cli_path, resolve_executable
 from .gateway_http import open_gateway_request
 from .dsh_integration import dsh_status, prepare_dsh_bundle
@@ -85,6 +87,18 @@ class LightWorkerService:
         ]
         for name in sorted(self.cfg.agent_profiles):
             profile = self.cfg.agent_profiles[name]
+            if name == CLAUDE_HARNESS:
+                claude = ClaudeWorker(self.cfg, profile)
+                available = claude.available() if profile.enabled else False
+                rows.append({
+                    **profile.to_public_dict(available=available),
+                    "specialized": True,
+                    "protocol": CLAUDE_PROTOCOL,
+                    "isolation": self.cfg.claude_isolation,
+                    "max_budget_usd": self.cfg.claude_max_budget_usd or None,
+                    "session_persistence": self.cfg.claude_session_persistence,
+                })
+                continue
             worker = GenericCliWorker(self.cfg, profile)
             item = {
                 **profile.to_public_dict(available=worker.available() if profile.enabled else False),
@@ -647,7 +661,13 @@ class LightWorkerService:
         verification = "unverified"
         if observed:
             actual_model = observed.get("model")
-            verification = "verified" if actual_model in {result.get("model"), result.get("upstream_model")} else "mismatch"
+            declared = observed.get("verification")
+            if declared in {"verified", "unverified", "mismatch"}:
+                # Native harnesses (Claude) resolve aliases such as "sonnet"
+                # against the served model and record the outcome themselves.
+                verification = str(declared)
+            else:
+                verification = "verified" if actual_model in {result.get("model"), result.get("upstream_model")} else "mismatch"
         result["route_audit"] = {
             "requested": {
                 "profile": result.get("profile"),
@@ -1069,6 +1089,11 @@ class LightWorkerService:
         self.auth_cache.invalidate()
         return result
 
+    def configure_claude_mcp(self, *, lite: bool = True, remove: bool = False) -> dict[str, Any]:
+        result = install_claude_mcp(self.cfg, lite=lite, remove=remove)
+        self.auth_cache.invalidate()
+        return result
+
     def configure_dsh_bundle(self, *, lite: bool = True, remove: bool = False) -> dict[str, Any]:
         result = prepare_dsh_bundle(self.cfg, lite=lite, remove=remove)
         self.auth_cache.invalidate()
@@ -1170,6 +1195,7 @@ class LightWorkerService:
             "grok": grok_status(self.cfg),
             "opencode": opencode_status(self.cfg),
             "workbuddy": workbuddy_status(self.cfg),
+            "claude": claude_status(self.cfg),
             "worker_profiles": [
                 {
                     "name": profile.name,
