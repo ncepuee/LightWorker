@@ -1,0 +1,22 @@
+{
+  "name": "LightWorker",
+  "name_zh": "LightWorker 多智能体编排",
+  "name_en": "LightWorker Multi-Agent Runner",
+  "description": "本地优先的多智能体任务编排：把复杂目标拆成可审查的只读调查、审查与隔离执行任务，并通过审批门控制写入。",
+  "description_zh": "本地优先的多智能体任务编排：把复杂目标拆成可审查的只读调查、审查与隔离执行任务，并通过审批门控制写入。",
+  "description_en": "A local-first multi-agent task runner that breaks complex goals into reviewable read-only probes, reviews and isolated write tasks behind an approval gate.",
+  "source": "lightworker",
+  "type": "cli",
+  "version": "1.0.0",
+  "examples_zh": [
+    "用 LightWorker 分析这个项目的结构，只做只读调查",
+    "把独立的只读调查并行派发给 LightWorker，再汇总证据",
+    "查看 LightWorker 待审批任务，并批准一个隔离 worktree 中的写任务"
+  ],
+  "examples_en": [
+    "Use LightWorker to inspect this project with read-only workers",
+    "Dispatch parallel read-only investigations with LightWorker and summarize the evidence",
+    "List pending LightWorker approvals and approve one isolated worktree write task"
+  ],
+  "minWorkbuddyVersion": "5.0.0"
+}
