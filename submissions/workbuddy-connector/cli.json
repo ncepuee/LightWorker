@@ -1,0 +1,20 @@
+{
+  "runtime": { "type": "python", "version": ">=3.11" },
+  "init": {
+    "darwin": "python -m pip install lightworker",
+    "linux": "python -m pip install lightworker",
+    "win32": "python -m pip install lightworker"
+  },
+  "unAuth": {
+    "darwin": "python -c \"pass\"",
+    "linux": "python -c \"pass\"",
+    "win32": "python -c \"pass\""
+  },
+  "status": {
+    "darwin": "python -c \"import json, lightworker; print(json.dumps({'ready': True, 'version': lightworker.__version__}))\"",
+    "linux": "python -c \"import json, lightworker; print(json.dumps({'ready': True, 'version': lightworker.__version__}))\"",
+    "win32": "python -c \"import json, lightworker; print(json.dumps({'ready': True, 'version': lightworker.__version__}))\""
+  },
+  "statusMatchJson": { "ready": true },
+  "env": { "PYTHONUTF8": "1" }
+}
