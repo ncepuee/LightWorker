@@ -229,22 +229,20 @@ def test_login_launch_uses_native_prefix_and_drops_parent_session(tmp_path, monk
             launched["env"] = kwargs.get("env")
 
     native = tmp_path / "claude.exe"
+    # macOS quotes the login command inside osascript. Exercise that wrapper
+    # on every runner so the assertion does not depend on the host terminal.
+    monkeypatch.setattr(auth.sys, "platform", "darwin")
     monkeypatch.setattr(auth, "claude_command_prefix", lambda command=None: [str(native)])
     monkeypatch.setenv("CLAUDE_CODE_SIMPLE", "1")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "parent")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://example.invalid")
     monkeypatch.setattr(auth.subprocess, "Popen", FakePopen)
     monkeypatch.setattr(auth.shutil, "which", lambda name: None)
-    try:
-        auth.launch_oauth_login("claude", source="cli")
-    except (ValueError, OSError):
-        pass  # Terminal discovery differs per platform; argv/env are what matter.
-    if "argv" not in launched:
-        pytest.skip("no terminal launcher on this platform")
-    # Windows wraps the argv in ``cmd.exe /k "<command>"``; POSIX passes it through.
+    auth.launch_oauth_login("claude", source="cli")
     command_line = " ".join(launched["argv"])
+    assert launched["argv"][0] == "osascript"
     assert str(native) in command_line
-    assert command_line.endswith("auth login")
+    assert command_line.replace('"', "").rstrip().endswith("auth login")
     env = launched["env"]
     assert "CLAUDE_CODE_SIMPLE" not in env and "CLAUDE_CODE_SESSION_ID" not in env
     assert env["ANTHROPIC_BASE_URL"] == "https://example.invalid"

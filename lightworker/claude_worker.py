@@ -61,6 +61,10 @@ CLAUDE_PROTOCOL = "stream-json"
 CLAUDE_READONLY_DISALLOWED_TOOLS = "Edit,Write,NotebookEdit"
 _MODEL_FAMILIES = ("fable", "opus", "sonnet", "haiku")
 _SYNTHETIC_MODELS = {"<synthetic>", ""}
+# A longer served id is the same model only when the extra part is an Anthropic
+# dated snapshot, for example ``claude-sonnet-4-5-20250929``. A later release
+# such as ``claude-sonnet-4-5`` is not a snapshot of ``claude-sonnet-4``.
+_DATED_SNAPSHOT_SUFFIX = re.compile(r"(?:-\d{8})+$")
 # Protocol flags ClaudeWorker owns; user ``common_args`` may not override them.
 _OWNED_VALUE_FLAGS = {"--output-format", "--input-format"}
 _OWNED_BARE_FLAGS = {"-p", "--print", "--verbose"}
@@ -116,8 +120,23 @@ def claude_usage(usage: Any) -> dict[str, Any] | None:
     }
 
 
+def _matches_requested_model(requested_base: str, observed_text: str) -> bool:
+    """True for an exact id, or the same id plus one or more ``-YYYYMMDD`` suffixes."""
+    if observed_text == requested_base:
+        return True
+    prefix = requested_base + "-"
+    if not observed_text.startswith(prefix):
+        return False
+    return _DATED_SNAPSHOT_SUFFIX.fullmatch(observed_text[len(requested_base):]) is not None
+
+
 def claude_route_verification(requested: str | None, observed: str | None) -> str:
-    """Compare a requested ``--model`` (id or alias) with the served model."""
+    """Compare a requested ``--model`` (id or alias) with the served model.
+
+    An exact id matches. A longer served id matches only when the remainder is
+    a dated snapshot such as ``-20250929``. ``claude-sonnet-4`` observed as
+    ``claude-sonnet-4-5`` is a different release and a mismatch.
+    """
     observed_text = (observed or "").strip().lower()
     if observed_text in _SYNTHETIC_MODELS:
         return "unverified"
@@ -125,7 +144,7 @@ def claude_route_verification(requested: str | None, observed: str | None) -> st
     if not requested_text or requested_text.endswith("-managed"):
         return "unverified"
     requested_base = re.sub(r"\[[^\]]*\]$", "", requested_text)
-    if observed_text == requested_base or observed_text.startswith(requested_base + "-"):
+    if _matches_requested_model(requested_base, observed_text):
         return "verified"
     if requested_base in _MODEL_FAMILIES:
         family = re.search(rf"(?:^|[-_./]){requested_base}(?:[-_./]|$)", observed_text)
